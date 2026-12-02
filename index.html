@@ -748,6 +748,8 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
 .btn.home{background:#111110;color:var(--yel);border-color:#111110;font-weight:800}
 .pin.h{background:#1a73e8;border-color:#fff}.pin.h span{color:#fff}
 #next.paused{background:#111110;color:#fff}#next.paused .btn{background:var(--yel);color:#111110;border-color:var(--yel)}#next.paused .btn.alt{background:transparent;color:#fff;border-color:#fff}
+.sug{display:grid;gap:6px;margin-top:8px}.sg{display:block;width:100%;text-align:left;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;min-height:44px}.sg b{display:block;font-size:15px}.sg span{display:block;font-size:13px;color:var(--soft)}
+.sugnote{font-size:13px;color:var(--soft);padding:4px 2px}.pickd{font-size:14px;margin-top:8px;line-height:1.4}.pickd:empty{display:none}.pickd a{color:inherit;font-weight:700}.warn{color:var(--bad)}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -1021,28 +1023,48 @@ function stopMenu(id){const p=byId(id);if(!p)return;
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
   '<button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear</button>'+
   '<button class="btn" data-a="del" data-id="'+id+'" style="color:var(--bad)">Remover parada</button><button class="btn" data-a="close">Fechar</button></div>');}
-function addSheet(){sheet('<h2>Adicionar parada</h2><p>Cole coordenadas ("-23.65, -46.64"), um link do Google Maps ou digite um endereço.</p>'+
-  '<form id="fAdd"><input type="text" id="addTxt" placeholder="Coordenadas, link ou endereço" autocomplete="off"><input type="text" id="addNm" placeholder="Nome (opcional)" style="margin-top:8px" autocomplete="off">'+
+/* ---------- busca de endereço com sugestões ---------- */
+function sugLabel(f){const p=f.properties||{};const num=p.housenumber;
+  let l1=p.street?(p.street+(num?', '+num:'')):(p.name||'');if(p.name&&p.street&&p.name!==p.street&&!num)l1=p.name+' – '+p.street;
+  const l2=[p.district||p.locality,p.city||p.county,p.state,p.postcode].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · ');
+  const exact=!!num||p.type==='house';return {l1:l1||l2,l2,exact,lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]};}
+function nomLabel(r){const a=r.address||{};const num=a.house_number;const st=a.road||a.pedestrian||'';
+  return {l1:st?(st+(num?', '+num:'')):(r.display_name||'').split(',')[0],l2:[a.suburb||a.neighbourhood,a.city||a.town||a.municipality,a.state,a.postcode].filter(Boolean).join(' · '),exact:!!num,lat:+r.lat,lng:+r.lon};}
+async function searchAddr(q){const c=here||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
+  try{const j=await osrmFetch('https://photon.komoot.io/api/?limit=7&lat='+c.lat.toFixed(4)+'&lon='+c.lng.toFixed(4)+'&q='+encodeURIComponent(q),7000);
+    const r=(j.features||[]).filter(f=>!f.properties.countrycode||f.properties.countrycode==='BR').map(sugLabel);if(r.length)return r;}catch(e){}
+  try{const j=await osrmFetch('https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=br&q='+encodeURIComponent(q),8000);return (j||[]).map(nomLabel);}catch(e){return null;}}
+function wireAddr(inp,sug,pick){const box={chosen:null};let tmr,seq=0;
+  const show=list=>{if(list===null){sug.innerHTML='<div class="sugnote">Busca de endereço indisponível aqui (no endereço do GitHub funciona). Cole coordenadas ou um link do Google Maps.</div>';return;}
+    if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado. Tente incluir bairro ou cidade.</div>';return;}
+    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':' · sem número exato')+'</span></button>').join('');};
+  const choose=r=>{box.chosen=r;sug.innerHTML='';
+    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact?'':'<br><span class="warn">Sem número exato: o ponto fica no meio da rua. Confira.</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+r.lat+','+r.lng+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
+    if(map)map.setView([r.lat,r.lng],17);};
+  sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
+  box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
+    sug.innerHTML='<div class="sugnote">Procurando…</div>';const r=await searchAddr(q);if(my===seq)show(r);};
+  inp.addEventListener('input',()=>{box.chosen=null;pick.innerHTML='';clearTimeout(tmr);tmr=setTimeout(box.run,600);});
+  box.resolve=async()=>{if(box.chosen)return box.chosen;const q=inp.value.trim();const ll=parseLL(q);if(ll)return {...ll,l1:'',exact:true};
+    await box.run();toast(box.list&&box.list.length?'Escolha uma das opções da lista':'Não achei esse endereço',3500);return null;};
+  return box;}
+function addSheet(){sheet('<h2>Adicionar parada</h2><p>Digite o endereço com número e bairro ou cidade, e escolha na lista. Também aceita coordenadas ou link do Google Maps.</p>'+
+  '<form id="fAdd"><input type="text" id="addTxt" placeholder="Ex.: Rua Café, 130, Jabaquara" autocomplete="off"><div class="sug" id="addSug"></div><div class="pickd" id="addPick"></div><input type="text" id="addNm" placeholder="Nome (opcional)" style="margin-top:8px" autocomplete="off">'+
   '<div class="row"><button class="btn pri" type="submit">Adicionar</button><button class="btn" type="button" data-a="pickadd">Tocar no mapa</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
-  $('#fAdd').addEventListener('submit',async e=>{e.preventDefault();const t=$('#addTxt').value.trim(),nm=$('#addNm').value.trim();if(!t)return;
-    let ll=parseLL(t);
-    if(!ll){try{const j=await osrmLike('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(t));
-        if(j&&j[0])ll={lat:+j[0].lat,lng:+j[0].lon};}catch(err){}
-      if(!ll){toast('Não achei esse endereço aqui. Cole as coordenadas ou um link do Google Maps.',5000);return;}}
-    addPts([{name:nm||(parseLL(t)?'Ponto '+(S.stops.length+1):t),lat:ll.lat,lng:ll.lng}]);save();close();render(true);toast('Parada adicionada');});}
+  const ab=wireAddr($('#addTxt'),$('#addSug'),$('#addPick'));
+  $('#fAdd').addEventListener('submit',async e=>{e.preventDefault();const r=await ab.resolve();if(!r)return;const nm=$('#addNm').value.trim();
+    addPts([{name:nm||r.l1||('Ponto '+(S.stops.length+1)),lat:r.lat,lng:r.lng}]);save();close();render(true);toast('Parada adicionada');});}
 function homeSheet(){if(!S.home){setHomeSheet();return;}const h=S.home;
   sheet('<h2>Ir para '+esc(h.name||'Casa')+'</h2><p>A rota fica pausada e as paradas pendentes continuam guardadas pra outro dia.</p><div class="list">'+
   '<a class="btn pri" data-a="gohome" href="'+gUrl(h)+'" target="_blank" rel="noopener">Ir agora pelo Google Maps</a><a class="btn" data-a="gohome" href="'+wUrl(h)+'" target="_blank" rel="noopener">Ir agora pelo Waze</a>'+
   '<button class="btn" data-a="pause">Só pausar a rota</button><button class="btn" data-a="sethome">Mudar endereço de casa</button><button class="btn" data-a="close">Fechar</button></div>');}
 function setHomeSheet(){const h=S.home;
-  sheet('<h2>Endereço de casa</h2><p>Cole coordenadas, um link do Google Maps ou digite o endereço. Fica salvo só neste celular.</p>'+
-  '<form id="fHome"><input type="text" id="homeTxt" placeholder="Coordenadas, link ou endereço" autocomplete="off"'+(h?' value="'+h.lat+', '+h.lng+'"':'')+'><input type="text" id="homeNm" placeholder="Nome (ex.: Casa)" style="margin-top:8px" autocomplete="off" value="'+esc(h?.name||'Casa')+'">'+
+  sheet('<h2>Endereço de casa</h2><p>Digite o endereço com número e bairro ou cidade, e escolha na lista. Também aceita coordenadas ou link do Google Maps. Fica salvo só neste celular.</p>'+
+  '<form id="fHome"><input type="text" id="homeTxt" placeholder="Ex.: Rua Café, 130, Jabaquara" autocomplete="off"'+(h?' value="'+h.lat+', '+h.lng+'"':'')+'><div class="sug" id="homeSug"></div><div class="pickd" id="homePick"></div><input type="text" id="homeNm" placeholder="Nome (ex.: Casa)" style="margin-top:8px" autocomplete="off" value="'+esc(h?.name||'Casa')+'">'+
   '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="homegps">Usar onde estou agora</button><button class="btn" type="button" data-a="pickhome">Tocar no mapa</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
-  $('#fHome').addEventListener('submit',async e=>{e.preventDefault();const t=$('#homeTxt').value.trim();const nm=$('#homeNm').value.trim()||'Casa';if(!t)return;
-    let ll=parseLL(t);
-    if(!ll){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(t),8000);if(j&&j[0])ll={lat:+j[0].lat,lng:+j[0].lon};}catch(err){}
-      if(!ll){toast('Não achei esse endereço. Cole as coordenadas ou um link do Google Maps.',5000);return;}}
-    S.home={lat:ll.lat,lng:ll.lng,name:nm};save();close();render(true);toast('Casa salva');});}
+  const hb=wireAddr($('#homeTxt'),$('#homeSug'),$('#homePick'));
+  $('#fHome').addEventListener('submit',async e=>{e.preventDefault();const r=await hb.resolve();if(!r)return;const nm=$('#homeNm').value.trim()||'Casa';
+    S.home={lat:r.lat,lng:r.lng,name:nm};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
   '<button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button>'+
