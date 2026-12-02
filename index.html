@@ -773,7 +773,7 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
         <select id="selStart"><option value="none">Qualquer parada</option><option value="gps">Minha localização (GPS)</option><option value="map">Ponto tocado no mapa</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="startInfo"></div></div>
       <div><label for="selEnd">Fim</label>
-        <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="stop">Uma parada da lista</option></select>
+        <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="far">Ponto mais distante</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="endInfo"></div></div>
     </div>
     <div class="sum" id="sum"></div>
@@ -919,7 +919,10 @@ const byId=id=>S.stops.find(p=>p.id===id);
 function startPoint(){const s=S.start;if(s.type==='stop'){const p=byId(s.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
   if((s.type==='gps'||s.type==='map')&&okLL(s.lat,s.lng))return {lat:s.lat,lng:s.lng,name:s.type==='gps'?'Minha localização':'Ponto no mapa'};return null;}
 function endPoint(st){const e=S.end;if(e.type==='return'&&st)return {lat:st.lat,lng:st.lng,name:'Volta ao início',ret:true};
-  if(e.type==='stop'){const p=byId(e.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}return null;}
+  if(e.type==='stop'){const p=byId(e.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
+  if(e.type==='far'&&st){let best=null,bd=-1;for(const p of S.stops){if(p.done||p.id===st.id)continue;const d=hav(st,p);if(d>bd){bd=d;best=p;}}
+    return best?{id:best.id,lat:best.lat,lng:best.lng,name:best.name,far:true}:null;}
+  return null;}
 
 /* ---------- mapa ---------- */
 let map,layer,tileFail=0,tileOk=0,pickMode=null;
@@ -969,12 +972,12 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   const st=startPoint();
   $('#selStart').value=S.start.type;$('#selEnd').value=S.end.type;
   $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):'';
-  const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='return'&&!st?'defina um início':'';
+  const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='far'?(en?en.name+(st?' · '+km(hav(st,en)):''):'defina um início'):S.end.type==='return'&&!st?'defina um início':'';
   const L_=$('#list');
   if(!S.stops.length){L_.innerHTML='<li class="empty-list"><b>Nenhuma parada ainda.</b><br>No My Maps: menu ⋮ do mapa → Exportar para KML/KMZ → marque "Exportar como KML". Depois toque em Importar arquivo aqui.</li>';}
   else{let prev=st&&!st.id?st:null;
     L_.innerHTML=ord.map((p,i)=>{const leg=(!p.done&&prev)?km(hav(prev,p)):'';if(!p.done)prev=p;
-      const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',S.end.type==='stop'&&S.end.id===p.id?'fim':'',leg?leg+' da anterior':'',p.done?'feita':''].filter(Boolean).join(' · ');
+      const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',en&&en.id===p.id?'fim':'',leg?leg+' da anterior':'',p.done?'feita':''].filter(Boolean).join(' · ');
       return '<li class="st'+(p.done?' done':'')+(nx&&nx.id===p.id?' cur':'')+'"><div class="num'+((S.start.type==='stop'&&S.start.id===p.id)?' s':'')+'">'+(i+1)+'</div>'+
         '<div><div class="nm">'+esc(p.name)+'</div><div class="sub">'+esc(tags)+'</div></div>'+
         '<div class="acts"><button class="btn sm" data-a="done" data-id="'+p.id+'">'+(p.done?'Desfazer':'Feita')+'</button><button class="btn sm" data-a="menu" data-id="'+p.id+'" aria-label="Opções">Opções</button></div></li>';}).join('');}
@@ -1042,7 +1045,8 @@ $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
   else S.start={type:'none'};
   if(S.end.type==='return'&&v==='none')toast('"Voltar ao início" precisa de um início definido',4000);
   save();render();};
-$('#selEnd').onchange=e=>{const v=e.target.value;invalidate();S.end=v==='stop'?{type:'stop',id:null}:{type:v};if(v==='stop')toast('Abra "Opções" na parada e escolha "Terminar a rota aqui"',4500);save();render();};
+$('#selEnd').onchange=e=>{const v=e.target.value;invalidate();S.end=v==='stop'?{type:'stop',id:null}:{type:v};if(v==='stop')toast('Abra "Opções" na parada e escolha "Terminar a rota aqui"',4500);
+  if(v==='far')toast(startPoint()?'A rota vai terminar na parada mais longe do início. Toque em Otimizar.':'Defina um Início (GPS, mapa ou parada) para achar o ponto mais distante',4500);save();render();};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=[...(e.dataTransfer?.files||[])];if(f.length)importFiles(f);});
 
