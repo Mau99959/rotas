@@ -744,6 +744,7 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111110;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;z-index:3000;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+.here{width:22px;height:22px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25),0 1px 4px rgba(0,0,0,.4)}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -892,7 +893,21 @@ function solve(D,n){/* nós: 0=início, 1..n=paradas, n+1=fim; D já tem zeros n
   while(performance.now()-t0<budget&&it++<60){const s=improve(nn(true));const c=cost(s);if(c<bc-1e-9){bc=c;best=s;}}
   return best.slice(1,-1);}
 
-async function optimize(){const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.done);
+function getPos(){return new Promise((ok,no)=>{if(!navigator.geolocation)return no(new Error('sem gps'));
+  navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),no,{enableHighAccuracy:true,timeout:10000,maximumAge:10000});});}
+let here=null,hereAt=0,hereMk=null,watchId=null;
+function startWatch(){if(watchId!==null||!navigator.geolocation)return;
+  try{watchId=navigator.geolocation.watchPosition(p=>{const first=!here;here={lat:p.coords.latitude,lng:p.coords.longitude};hereAt=Date.now();drawHere();if(first&&!S.stops.length&&map)map.setView([here.lat,here.lng],15);},err=>{if(err&&err.code===1){watchId=null;$('#mapnote').textContent='Sem permissão de localização: a bolinha azul não aparece. No Chrome, toque no ícone ao lado do endereço → Permissões → Localização → Permitir.';}},{enableHighAccuracy:true,maximumAge:5000});}catch(e){}}
+function drawHere(){if(!map||!here)return;const ll=[here.lat,here.lng];
+  if(!hereMk)hereMk=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="here"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000,interactive:false}).addTo(map);else hereMk.setLatLng(ll);}
+async function refreshGps(){if(S.start.type!=='gps')return true;
+  if(here&&Date.now()-hereAt<20000){S.start={type:'gps',lat:here.lat,lng:here.lng};save();return true;}
+  toast('Atualizando sua localização…',10000);const b=$('#bOpt');b.disabled=true;b.textContent='Localizando…';
+  try{const p=await getPos();hereAt=Date.now();S.start={type:'gps',lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};drawHere();save();return true;}
+  catch(e){if(okLL(S.start.lat,S.start.lng)){toast('Não consegui a localização nova; usei a última conhecida.',4500);return true;}
+    toast('Localização indisponível. Confira o GPS e a permissão do site.',5000);return false;}
+  finally{b.disabled=false;b.textContent='Otimizar rota';}}
+async function optimize(){if(!(await refreshGps()))return;startWatch();const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.done);
   const st=startPoint(),en=endPoint(st);
   const mid=pend.filter(p=>!(st&&st.id===p.id)&&!(en&&en.id===p.id));
   if(!mid.length&&!st){toast('Não há paradas pendentes');return;}
@@ -966,7 +981,7 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   else{const i=ord.indexOf(nx);const after=pend.slice(0,10);N.className='';
     N.innerHTML='<div class="lab">Próxima parada · '+(i+1)+' de '+ord.length+'</div><div class="nm">'+esc(nx.name)+'</div><div class="row">'+
     '<a class="btn" href="'+gUrl(nx)+'" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="'+wUrl(nx)+'" target="_blank" rel="noopener">Waze</a>'+
-    '<button class="btn alt" data-a="done" data-id="'+nx.id+'">Feita</button>'+(after.length>1?'<a class="btn alt" href="'+batchUrl(after)+'" target="_blank" rel="noopener">Próximas '+after.length+' no Maps</a>':'')+'</div>';}
+    '<button class="btn alt" data-a="done" data-id="'+nx.id+'">Feita</button><button class="btn alt" data-a="here">Recalcular daqui</button>'+(after.length>1?'<a class="btn alt" href="'+batchUrl(after)+'" target="_blank" rel="noopener">Próximas '+after.length+' no Maps</a>':'')+'</div>';}
   const sm=$('#sum');
   sm.innerHTML=S.stops.length?('<div><b>'+S.stops.length+'</b>paradas</div><div><b>'+pend.length+'</b>pendentes</div>'+
     (S.total!=null?'<div><b>'+km(S.total)+'</b>'+(S.metric==='road'?'pelas ruas':'em linha reta')+'</div>':'<div><b>–</b>toque em Otimizar</div>')):'';
@@ -1016,6 +1031,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='here'){S.start={type:'gps'};invalidate();render();optimize();}
   else if(a==='close'){close();}
   else if(a==='setstart'){S.start={type:'stop',id};if(S.end.type==='stop'&&S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Início definido. Toque em Otimizar.');}
   else if(a==='setend'){S.end={type:'stop',id};if(S.start.type==='stop'&&S.start.id===id)S.start={type:'none'};invalidate();save();close();render();toast('Fim definido. Toque em Otimizar.');}
@@ -1039,8 +1055,8 @@ $('#bAdd').onclick=addSheet;$('#bMore').onclick=moreSheet;
 $('#bOpt').onclick=()=>{if(!S.stops.length){toast('Importe ou adicione paradas primeiro');return;}optimize();};
 $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
   if(v==='gps'){S.start={type:'gps'};render();if(!navigator.geolocation){toast('GPS indisponível');return;}
-    toast('Pegando sua localização…');navigator.geolocation.getCurrentPosition(pos=>{S.start={type:'gps',lat:pos.coords.latitude,lng:pos.coords.longitude};save();render();toast('Localização ok. Toque em Otimizar.');},
-      ()=>{toast('Localização bloqueada aqui. Use "Ponto tocado no mapa" ou uma parada.',5000);S.start={type:'none'};save();render();},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});}
+    toast('Pegando sua localização…');getPos().then(p=>{S.start={type:'gps',lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};hereAt=Date.now();save();render();drawHere();startWatch();toast('Localização ok. Toque em Otimizar.');},
+      ()=>{toast('Localização bloqueada aqui. Use "Ponto tocado no mapa" ou uma parada.',5000);S.start={type:'none'};save();render();});}
   else if(v==='map'){S.start={type:'map'};pickMode='start';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa no ponto de partida.';}
   else if(v==='stop'){S.start={type:'stop',id:null};toast('Abra "Opções" na parada e escolha "Começar a rota aqui"',4500);}
   else S.start={type:'none'};
@@ -1051,7 +1067,7 @@ $('#selEnd').onchange=e=>{const v=e.target.value;invalidate();S.end=v==='stop'?{
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=[...(e.dataTransfer?.files||[])];if(f.length)importFiles(f);});
 
-load();initMap();render(true);
+load();initMap();render(true);startWatch();
 }
 </script>
 </body>
