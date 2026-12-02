@@ -843,7 +843,7 @@ function addPts(pts){let n=0,dup=0;const seen=new Set(S.stops.map(p=>p.lat.toFix
   for(const p of pts){const k=p.lat.toFixed(6)+','+p.lng.toFixed(6)+'|'+p.name;if(seen.has(k)){dup++;continue;}seen.add(k);
     const s={id:nid(),name:p.name,lat:p.lat,lng:p.lng,done:false};S.stops.push(s);S.order.push(s.id);n++;}
   invalidate();return {n,dup};}
-function invalidate(){S.total=null;S.geom=null;S.metric=null;}
+function invalidate(){S.total=null;S.geom=null;S.metric=null;S.legs=null;}
 
 async function importFiles(files){let tot=0,sk=0,dup=0,bad=[];
   for(const f of files){const name=f.name.toLowerCase();let txt;try{txt=await f.text();}catch(e){bad.push(f.name);continue;}
@@ -909,7 +909,8 @@ async function optimize(){const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.d
   S.order=[...done,...seq.filter(id=>!done.includes(id))];
   let tot=0;const path=[st,...perm.map(i=>mid[i-1]),en].map((p,ix)=>p).filter(Boolean);
   const idxs=[st?0:null,...perm,en?n+1:null].filter(v=>v!==null);
-  for(let i=0;i<idxs.length-1;i++)tot+=D[idxs[i]][idxs[i+1]];
+  const legs={};for(let i=0;i<idxs.length-1;i++){const d=D[idxs[i]][idxs[i+1]];tot+=d;const a=nodes[idxs[i]],b=nodes[idxs[i+1]];if(b&&b.id)legs[b.id]={from:a.id||'start',d};}
+  S.legs=metric==='road'?legs:null;
   S.total=tot;S.metric=metric;S.optAt=Date.now();S.geom=null;
   if(metric==='road'){const g=await roadGeom(path);if(g)S.geom=g;}
   save();btn.disabled=false;btn.textContent='Otimizar rota';render(true);
@@ -976,8 +977,8 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   const L_=$('#list');
   if(!S.stops.length){L_.innerHTML='<li class="empty-list"><b>Nenhuma parada ainda.</b><br>No My Maps: menu ⋮ do mapa → Exportar para KML/KMZ → marque "Exportar como KML". Depois toque em Importar arquivo aqui.</li>';}
   else{let prev=st&&!st.id?st:null;
-    L_.innerHTML=ord.map((p,i)=>{const leg=(!p.done&&prev)?km(hav(prev,p)):'';if(!p.done)prev=p;
-      const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',en&&en.id===p.id?'fim':'',leg?leg+' da anterior':'',p.done?'feita':''].filter(Boolean).join(' · ');
+    L_.innerHTML=ord.map((p,i)=>{let leg='';if(!p.done&&prev){const lg=S.legs&&S.legs[p.id];const from=prev.id||'start';leg=(lg&&lg.from===from)?km(lg.d)+' da anterior, pelas ruas':km(hav(prev,p))+' da anterior, em linha reta';}if(!p.done)prev=p;
+      const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',en&&en.id===p.id?'fim':'',leg||'',p.done?'feita':''].filter(Boolean).join(' · ');
       return '<li class="st'+(p.done?' done':'')+(nx&&nx.id===p.id?' cur':'')+'"><div class="num'+((S.start.type==='stop'&&S.start.id===p.id)?' s':'')+'">'+(i+1)+'</div>'+
         '<div><div class="nm">'+esc(p.name)+'</div><div class="sub">'+esc(tags)+'</div></div>'+
         '<div class="acts"><button class="btn sm" data-a="done" data-id="'+p.id+'">'+(p.done?'Desfazer':'Feita')+'</button><button class="btn sm" data-a="menu" data-id="'+p.id+'" aria-label="Opções">Opções</button></div></li>';}).join('');}
