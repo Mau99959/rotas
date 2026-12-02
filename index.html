@@ -745,6 +745,9 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
 #toast.on{opacity:1}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 .here{width:22px;height:22px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25),0 1px 4px rgba(0,0,0,.4)}
+.btn.home{background:#111110;color:var(--yel);border-color:#111110;font-weight:800}
+.pin.h{background:#1a73e8;border-color:#fff}.pin.h span{color:#fff}
+#next.paused{background:#111110;color:#fff}#next.paused .btn{background:var(--yel);color:#111110;border-color:var(--yel)}#next.paused .btn.alt{background:transparent;color:#fff;border-color:#fff}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -767,14 +770,15 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
       <button class="btn" id="bAdd">Adicionar parada</button>
       <button class="btn pri" id="bOpt">Otimizar rota</button>
       <button class="btn" id="bMore">Mais</button>
+      <button class="btn home" id="bHome">Casa</button>
       <input type="file" id="file" accept=".kml,.gpx,.csv,.txt,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,text/csv,application/json" multiple hidden>
     </div>
     <div class="ends">
       <div><label for="selStart">Início</label>
-        <select id="selStart"><option value="none">Qualquer parada</option><option value="gps">Minha localização (GPS)</option><option value="map">Ponto tocado no mapa</option><option value="stop">Uma parada da lista</option></select>
+        <select id="selStart"><option value="none">Qualquer parada</option><option value="gps">Minha localização (GPS)</option><option value="map">Ponto tocado no mapa</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="startInfo"></div></div>
       <div><label for="selEnd">Fim</label>
-        <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="far">Ponto mais distante</option><option value="stop">Uma parada da lista</option></select>
+        <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="far">Ponto mais distante</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="endInfo"></div></div>
     </div>
     <div class="sum" id="sum"></div>
@@ -933,9 +937,11 @@ async function optimize(){if(!(await refreshGps()))return;startWatch();const pen
 
 const byId=id=>S.stops.find(p=>p.id===id);
 function startPoint(){const s=S.start;if(s.type==='stop'){const p=byId(s.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
+  if(s.type==='home'&&S.home)return {lat:S.home.lat,lng:S.home.lng,name:S.home.name||'Casa'};
   if((s.type==='gps'||s.type==='map')&&okLL(s.lat,s.lng))return {lat:s.lat,lng:s.lng,name:s.type==='gps'?'Minha localização':'Ponto no mapa'};return null;}
 function endPoint(st){const e=S.end;if(e.type==='return'&&st)return {lat:st.lat,lng:st.lng,name:'Volta ao início',ret:true};
   if(e.type==='stop'){const p=byId(e.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
+  if(e.type==='home'&&S.home)return {lat:S.home.lat,lng:S.home.lng,name:S.home.name||'Casa',ret:true};
   if(e.type==='far'&&st){let best=null,bd=-1;for(const p of S.stops){if(p.done||p.id===st.id)continue;const d=hav(st,p);if(d>bd){bd=d;best=p;}}
     return best?{id:best.id,lat:best.lat,lng:best.lng,name:best.name,far:true}:null;}
   return null;}
@@ -950,16 +956,18 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
   layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(!pickMode)return;const {lat,lng}=e.latlng;
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
+    else if(pickMode==='home'){S.home={lat,lng,name:'Casa'};save();render();toast('Casa marcada no mapa');}
     else if(pickMode==='add'){addPts([{name:'Ponto '+(S.stops.length+1),lat,lng}]);save();render();toast('Parada adicionada');}
     pickMode=null;$('#mapnote').textContent=tileOk?'':$('#mapnote').dataset.base||'';map.getContainer().style.cursor='';});}
 function drawMap(fit){if(!map)return;layer.clearLayers();const ord=orderedStops();const nx=nextStop();const pts=[];
   const st=startPoint();
   if(st&&!st.id){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
+  if(S.home)L.marker([S.home.lat,S.home.lng],{icon:L.divIcon({className:'',html:'<div class="pin h"><span>C</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindPopup('<b>'+esc(S.home.name||'Casa')+'</b><br><a href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a>');
   ord.forEach((p,i)=>{const cls=p.done?'done':(nx&&nx.id===p.id?'cur':'');
     L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"><span>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
       .addTo(layer).bindPopup('<b>'+(i+1)+'. '+esc(p.name)+'</b><br><a href="'+gUrl(p)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(p)+'" target="_blank" rel="noopener">Waze</a>');
     pts.push([p.lat,p.lng]);});
-  if(S.total!=null){let line=S.geom;if(!line){line=[];if(st&&!st.id)line.push([st.lat,st.lng]);for(const p of ord)if(!p.done)line.push([p.lat,p.lng]);const en=endPoint(st);if(en&&en.ret)line.push([en.lat,en.lng]);}
+  if(S.total!=null){let line=S.geom;if(!line){line=[];if(st&&!st.id)line.push([st.lat,st.lng]);for(const p of ord)if(!p.done)line.push([p.lat,p.lng]);const en=endPoint(st);if(en&&!en.id)line.push([en.lat,en.lng]);}
     if(line.length>1)L.polyline(line,{color:'#111110',weight:4,opacity:.75,dashArray:S.geom?null:'6 6'}).addTo(layer);}
   if(fit&&pts.length)map.fitBounds(pts,{padding:[30,30],maxZoom:16});}
 
@@ -976,7 +984,9 @@ function nextStop(){return orderedStops().find(p=>!p.done)||null;}
 function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);const nx=pend[0];
   $('#meta').textContent=S.stops.length?(pend.length+' de '+S.stops.length+' pendentes'):'';
   const N=$('#next');
-  if(!S.stops.length){N.className='empty';N.innerHTML='<div class="lab">Comece aqui</div><div class="nm">Importe o KML do My Maps (ou GPX/CSV)</div><div class="row"><button class="btn" data-a="import">Importar arquivo</button></div>';}
+  if(S.paused&&S.home){N.className='paused';N.innerHTML='<div class="lab">Rota pausada · '+pend.length+' parada'+(pend.length==1?'':'s')+' guardada'+(pend.length==1?'':'s')+' pra depois</div><div class="nm">Indo para '+esc(S.home.name||'Casa')+'</div><div class="row">'+
+    '<a class="btn" href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a><button class="btn alt" data-a="resume">Retomar rota</button></div>';}
+  else if(!S.stops.length){N.className='empty';N.innerHTML='<div class="lab">Comece aqui</div><div class="nm">Importe o KML do My Maps (ou GPX/CSV)</div><div class="row"><button class="btn" data-a="import">Importar arquivo</button></div>';}
   else if(!nx){N.className='empty';N.innerHTML='<div class="lab">Rota concluída</div><div class="nm">Todas as '+S.stops.length+' paradas foram feitas</div><div class="row"><button class="btn alt" data-a="reset">Desmarcar todas</button></div>';}
   else{const i=ord.indexOf(nx);const after=pend.slice(0,10);N.className='';
     N.innerHTML='<div class="lab">Próxima parada · '+(i+1)+' de '+ord.length+'</div><div class="nm">'+esc(nx.name)+'</div><div class="row">'+
@@ -987,8 +997,8 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
     (S.total!=null?'<div><b>'+km(S.total)+'</b>'+(S.metric==='road'?'pelas ruas':'em linha reta')+'</div>':'<div><b>–</b>toque em Otimizar</div>')):'';
   const st=startPoint();
   $('#selStart').value=S.start.type;$('#selEnd').value=S.end.type;
-  $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):'';
-  const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='far'?(en?en.name+(st?' · '+km(hav(st,en)):''):'defina um início'):S.end.type==='return'&&!st?'defina um início':'';
+  $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):S.start.type==='home'?(st?st.name:'cadastre em "Casa"'):'';
+  const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='far'?(en?en.name+(st?' · '+km(hav(st,en)):''):'defina um início'):S.end.type==='return'&&!st?'defina um início':S.end.type==='home'?(S.home?(S.home.name||'Casa'):'cadastre em "Casa"'):'';
   const L_=$('#list');
   if(!S.stops.length){L_.innerHTML='<li class="empty-list"><b>Nenhuma parada ainda.</b><br>No My Maps: menu ⋮ do mapa → Exportar para KML/KMZ → marque "Exportar como KML". Depois toque em Importar arquivo aqui.</li>';}
   else{let prev=st&&!st.id?st:null;
@@ -1020,6 +1030,19 @@ function addSheet(){sheet('<h2>Adicionar parada</h2><p>Cole coordenadas ("-23.65
         if(j&&j[0])ll={lat:+j[0].lat,lng:+j[0].lon};}catch(err){}
       if(!ll){toast('Não achei esse endereço aqui. Cole as coordenadas ou um link do Google Maps.',5000);return;}}
     addPts([{name:nm||(parseLL(t)?'Ponto '+(S.stops.length+1):t),lat:ll.lat,lng:ll.lng}]);save();close();render(true);toast('Parada adicionada');});}
+function homeSheet(){if(!S.home){setHomeSheet();return;}const h=S.home;
+  sheet('<h2>Ir para '+esc(h.name||'Casa')+'</h2><p>A rota fica pausada e as paradas pendentes continuam guardadas pra outro dia.</p><div class="list">'+
+  '<a class="btn pri" data-a="gohome" href="'+gUrl(h)+'" target="_blank" rel="noopener">Ir agora pelo Google Maps</a><a class="btn" data-a="gohome" href="'+wUrl(h)+'" target="_blank" rel="noopener">Ir agora pelo Waze</a>'+
+  '<button class="btn" data-a="pause">Só pausar a rota</button><button class="btn" data-a="sethome">Mudar endereço de casa</button><button class="btn" data-a="close">Fechar</button></div>');}
+function setHomeSheet(){const h=S.home;
+  sheet('<h2>Endereço de casa</h2><p>Cole coordenadas, um link do Google Maps ou digite o endereço. Fica salvo só neste celular.</p>'+
+  '<form id="fHome"><input type="text" id="homeTxt" placeholder="Coordenadas, link ou endereço" autocomplete="off"'+(h?' value="'+h.lat+', '+h.lng+'"':'')+'><input type="text" id="homeNm" placeholder="Nome (ex.: Casa)" style="margin-top:8px" autocomplete="off" value="'+esc(h?.name||'Casa')+'">'+
+  '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="homegps">Usar onde estou agora</button><button class="btn" type="button" data-a="pickhome">Tocar no mapa</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
+  $('#fHome').addEventListener('submit',async e=>{e.preventDefault();const t=$('#homeTxt').value.trim();const nm=$('#homeNm').value.trim()||'Casa';if(!t)return;
+    let ll=parseLL(t);
+    if(!ll){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q='+encodeURIComponent(t),8000);if(j&&j[0])ll={lat:+j[0].lat,lng:+j[0].lon};}catch(err){}
+      if(!ll){toast('Não achei esse endereço. Cole as coordenadas ou um link do Google Maps.',5000);return;}}
+    S.home={lat:ll.lat,lng:ll.lng,name:nm};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
   '<button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button>'+
@@ -1031,6 +1054,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='gohome'){S.paused=true;save();setTimeout(()=>{close();render();},400);}
+  else if(a==='pause'){S.paused=true;save();close();render();toast('Rota pausada. As paradas pendentes ficam guardadas.');}
+  else if(a==='resume'){S.paused=false;save();render();toast('Rota retomada. Toque em "Recalcular daqui" se mudou de lugar.',4500);}
+  else if(a==='sethome'){setHomeSheet();}
+  else if(a==='homegps'){toast('Pegando sua localização…');getPos().then(p=>{S.home={lat:p.lat,lng:p.lng,name:($('#homeNm')?.value.trim())||'Casa'};save();close();render();toast('Casa salva na sua posição atual');},()=>toast('Localização indisponível',4000));}
+  else if(a==='pickhome'){close();pickMode='home';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa onde fica sua casa.';}
   else if(a==='here'){S.start={type:'gps'};invalidate();render();optimize();}
   else if(a==='close'){close();}
   else if(a==='setstart'){S.start={type:'stop',id};if(S.end.type==='stop'&&S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Início definido. Toque em Otimizar.');}
@@ -1042,7 +1071,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='pickadd'){close();pickMode='add';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa onde fica a nova parada.';}
   else if(a==='reset'){S.stops.forEach(p=>p.done=false);save();close();render();toast('Todas desmarcadas');}
   else if(a==='clear'){sheet('<h2>Apagar todas as paradas?</h2><p>Isso não pode ser desfeito. Faça um backup antes se quiser guardar.</p><div class="row"><button class="btn" data-a="clearok" style="color:var(--bad);border-color:var(--bad)">Apagar tudo</button><button class="btn" data-a="close">Cancelar</button></div>');}
-  else if(a==='clearok'){S={stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null};save();close();render();}
+  else if(a==='clearok'){S={stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,home:S.home};save();close();render();}
   else if(a==='copybk'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).',4500);}
     catch(err){sheet('<h2>Copie o texto abaixo</h2><textarea rows="8" readonly>'+esc(JSON.stringify(S))+'</textarea><div class="row"><button class="btn" data-a="close">Fechar</button></div>');$('#sheetBody textarea').select();}}
   else if(a==='dlbk'){try{const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download='rotas-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Se o download não começar, use "Copiar backup".',4000);}catch(err){toast('Download bloqueado aqui. Use "Copiar backup".');}}
@@ -1051,7 +1080,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
 });
 $('#bImport').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f);};
-$('#bAdd').onclick=addSheet;$('#bMore').onclick=moreSheet;
+$('#bAdd').onclick=addSheet;$('#bHome').onclick=homeSheet;$('#bMore').onclick=moreSheet;
 $('#bOpt').onclick=()=>{if(!S.stops.length){toast('Importe ou adicione paradas primeiro');return;}optimize();};
 $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
   if(v==='gps'){S.start={type:'gps'};render();if(!navigator.geolocation){toast('GPS indisponível');return;}
