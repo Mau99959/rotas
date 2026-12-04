@@ -753,6 +753,7 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
 #next.paused{background:#111110;color:#fff}#next.paused .btn{background:var(--yel);color:#111110;border-color:var(--yel)}#next.paused .btn.alt{background:transparent;color:#fff;border-color:#fff}
 .sug{display:grid;gap:6px;margin-top:8px}.sg{display:block;width:100%;text-align:left;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;min-height:44px}.sg b{display:block;font-size:15px}.sg span{display:block;font-size:13px;color:var(--soft)}
 .sugnote{font-size:13px;color:var(--soft);padding:4px 2px}.pickd{font-size:14px;margin-top:8px;line-height:1.4}.pickd:empty{display:none}.pickd a{color:inherit;font-weight:700}.warn{color:var(--bad)}
+.oi{padding:10px max(4vw,14px) 12px;border-bottom:1px solid var(--line)}.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.35;cursor:pointer}.chk input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:#111110}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -786,6 +787,7 @@ li.done .num{background:var(--card);color:var(--soft);border-color:var(--line)}
         <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="far">Ponto mais distante</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="endInfo"></div></div>
     </div>
+    <div class="oi"><label class="chk"><input type="checkbox" id="chkOut"><span><b>Começar pelo mais longe</b> (de fora para dentro): vai primeiro à parada mais distante do Início e termina perto dele</span></label><div class="endinfo" id="oiInfo"></div></div>
     <div class="sum" id="sum"></div>
     <ol id="list"></ol>
   </section>
@@ -916,12 +918,19 @@ async function refreshGps(){if(S.start.type!=='gps')return true;
   catch(e){if(okLL(S.start.lat,S.start.lng)){toast('Não consegui a localização nova; usei a última conhecida.',4500);return true;}
     toast('Localização indisponível. Confira o GPS e a permissão do site.',5000);return false;}
   finally{b.disabled=false;b.textContent='Otimizar rota';}}
+function farthestFrom(R,pend,en){let F=null,bd=-1;for(const p of pend){if(p.id===R.id||(en&&en.id===p.id))continue;const d=hav(R,p);if(d>bd){bd=d;F=p;}}return F;}
 async function optimize(){if(!(await refreshGps()))return;startWatch();const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.done);
-  const st=startPoint(),en=endPoint(st);
+  const R=startPoint();let st=R,en=endPoint(R),F=null,ghost=false;
+  if(S.outside){
+    if(!R){toast('Para começar pelo mais longe, defina um Início (GPS, Casa, mapa ou parada)',5000);return;}
+    if(S.end.type==='free'||S.end.type==='far')en=null;
+    F=farthestFrom(R,pend,en);
+    if(F){if(!en){en={lat:R.lat,lng:R.lng,name:'perto do início'};ghost=true;}st={id:F.id,lat:F.lat,lng:F.lng,name:F.name};}
+  }
   const mid=pend.filter(p=>!(st&&st.id===p.id)&&!(en&&en.id===p.id));
   if(!mid.length&&!st){toast('Não há paradas pendentes');return;}
   const btn=$('#bOpt');btn.disabled=true;btn.textContent='Otimizando…';await new Promise(r=>setTimeout(r,30));
-  const nodes=[st,...mid,en];const n=mid.length;
+  const n=mid.length;const nodes=[st,...mid,en];if(F)nodes.push({lat:R.lat,lng:R.lng,id:R.id});
   const real=nodes.map((p,i)=>p?i:-1).filter(i=>i>=0);
   let M=await roadMatrix(real.map(i=>nodes[i]));const metric=M?'road':'line';
   const D=nodes.map(()=>new Array(nodes.length).fill(0));
@@ -931,14 +940,16 @@ async function optimize(){if(!(await refreshGps()))return;startWatch();const pen
   const done=S.order.filter(id=>byId(id)?.done);
   const seq=[];if(st&&st.id)seq.push(st.id);for(const i of perm)seq.push(mid[i-1].id);if(en&&en.id&&en.id!==st?.id)seq.push(en.id);
   S.order=[...done,...seq.filter(id=>!done.includes(id))];
-  let tot=0;const path=[st,...perm.map(i=>mid[i-1]),en].map((p,ix)=>p).filter(Boolean);
-  const idxs=[st?0:null,...perm,en?n+1:null].filter(v=>v!==null);
-  const legs={};for(let i=0;i<idxs.length-1;i++){const d=D[idxs[i]][idxs[i+1]];tot+=d;const a=nodes[idxs[i]],b=nodes[idxs[i+1]];if(b&&b.id)legs[b.id]={from:a.id||'start',d};}
+  const path=[...(F?[R]:[]),st,...perm.map(i=>mid[i-1]),ghost?null:en].filter(Boolean);
+  const idxs=[st?0:null,...perm,(en&&!ghost)?n+1:null].filter(v=>v!==null);
+  let tot=0;const legs={};
+  if(F){const lead=D[n+2][0];tot+=lead;legs[F.id]={from:R.id||'start',d:lead};}
+  for(let i=0;i<idxs.length-1;i++){const d=D[idxs[i]][idxs[i+1]];tot+=d;const a=nodes[idxs[i]],b=nodes[idxs[i+1]];if(b&&b.id)legs[b.id]={from:a.id||'start',d};}
   S.legs=metric==='road'?legs:null;
   S.total=tot;S.metric=metric;S.optAt=Date.now();S.geom=null;
   if(metric==='road'){const g=await roadGeom(path);if(g)S.geom=g;}
   save();btn.disabled=false;btn.textContent='Otimizar rota';render(true);
-  toast('Rota otimizada · '+km(tot)+(metric==='road'?' pelas ruas':' em linha reta'));}
+  toast((F?'De fora para dentro: começa em '+F.name+' · ':'Rota otimizada · ')+km(tot)+(metric==='road'?' pelas ruas':' em linha reta'),4500);}
 
 const byId=id=>S.stops.find(p=>p.id===id);
 function startPoint(){const s=S.start;if(s.type==='stop'){const p=byId(s.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
@@ -1004,6 +1015,9 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   $('#selStart').value=S.start.type;$('#selEnd').value=S.end.type;
   $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):S.start.type==='home'?(st?st.name:'cadastre em "Casa"'):'';
   const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='far'?(en?en.name+(st?' · '+km(hav(st,en)):''):'defina um início'):S.end.type==='return'&&!st?'defina um início':S.end.type==='home'?(S.home?(S.home.name||'Casa'):'cadastre em "Casa"'):'';
+  $('#chkOut').checked=!!S.outside;
+  {const F=(S.outside&&st)?farthestFrom(st,pend,S.end.type==='stop'||S.end.type==='home'||S.end.type==='return'?en:null):null;
+   $('#oiInfo').textContent=!S.outside?'':!st?'Defina um Início (GPS, Casa, mapa ou parada)':F?('Primeira parada: '+F.name+' · '+km(hav(st,F))+' em linha reta do início'+(S.end.type==='free'||S.end.type==='far'?' · termina perto do início':'')):'';}
   const L_=$('#list');
   if(!S.stops.length){L_.innerHTML='<li class="empty-list"><b>Nenhuma parada ainda.</b><br>No My Maps: menu ⋮ do mapa → Exportar para KML/KMZ → marque "Exportar como KML". Depois toque em Importar arquivo aqui.</li>';}
   else{let prev=st&&!st.id?st:null;
@@ -1105,6 +1119,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
 });
 $('#bImport').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f);};
+$('#chkOut').onchange=e=>{S.outside=e.target.checked;invalidate();save();render();if(S.outside)toast(startPoint()?'Toque em Otimizar rota':'Defina um Início para usar essa opção',3500);};
 $('#bAdd').onclick=addSheet;$('#bHome').onclick=homeSheet;$('#bMore').onclick=moreSheet;
 $('#bOpt').onclick=()=>{if(!S.stops.length){toast('Importe ou adicione paradas primeiro');return;}optimize();};
 $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
