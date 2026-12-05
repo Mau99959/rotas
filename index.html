@@ -1085,29 +1085,33 @@ async function detectCity(force){if(S.city&&S.city.name&&!force&&Date.now()-(S.c
     if(!name){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&addressdetails=1&lat='+c.lat+'&lon='+c.lng,8000);const a=j.address||{};name=a.city||a.town||a.municipality||null;}catch(e){}}
     if(name){S.city={name,at:Date.now(),on:S.city?.on!==false};save();}cityBusy=null;return name||S.city?.name||null;})();
   return cityBusy;}
-async function searchAddr(q,ctx){const c=here||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
-  let full=ctx&&!q.toLowerCase().includes(ctx.toLowerCase())?q+', '+ctx:q;
-  if(S.city&&S.city.on!==false&&!norm(full).includes(norm(S.city.name)))full+=', '+S.city.name;const hasNum=/\d/.test(q);
-  const ph=osrmFetch('https://photon.komoot.io/api/?limit=7&lat='+c.lat.toFixed(4)+'&lon='+c.lng.toFixed(4)+'&q='+encodeURIComponent(full),7000)
-    .then(j=>(j.features||[]).filter(f=>!f.properties.countrycode||f.properties.countrycode==='BR').map(sugLabel)).catch(()=>null);
-  const nm=hasNum?osrmFetch('https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=5&countrycodes=br&q='+encodeURIComponent(full),8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null):Promise.resolve(null);
-  const [a,b]=await Promise.all([ph,nm]);if(a===null&&b===null)return null;
-  let all=[...(a||[]),...(b||[])];
-  const cn=(S.city&&S.city.on!==false)?norm(S.city.name):'';
-  if(cn)all=all.filter(r=>norm(r.city)===cn||(!r.city&&norm(r.l2).includes(cn)));const seen=new Set();const out=[];
-  for(const r of all){const k=r.l1.toLowerCase()+'|'+r.lat.toFixed(4)+','+r.lng.toFixed(4);if(seen.has(k))continue;seen.add(k);out.push(r);}
-  if(hasNum)out.sort((x,y)=>(y.exact?1:0)-(x.exact?1:0));return out.slice(0,8);}
+async function searchAddr(q,ctx){const c=here||(S.home?{lat:S.home.lat,lng:S.home.lng}:null)||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
+  const full=ctx&&!q.toLowerCase().includes(ctx.toLowerCase())?q+', '+ctx:q;const hasNum=/\d/.test(q);
+  const near=!!(S.city&&S.city.on!==false);const dLa=0.35,dLo=0.4;
+  const bb=[c.lng-dLo,c.lat-dLa,c.lng+dLo,c.lat+dLa].map(v=>v.toFixed(4));
+  const phUrl='https://photon.komoot.io/api/?limit=10&lat='+c.lat.toFixed(4)+'&lon='+c.lng.toFixed(4)+(near?'&bbox='+bb.join(','):'')+'&q='+encodeURIComponent(full);
+  const nmUrl='https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=br'+(near?'&bounded=1&viewbox='+[bb[0],bb[3],bb[2],bb[1]].join(','):'')+'&q='+encodeURIComponent(full);
+  const ph=osrmFetch(phUrl,7000).then(j=>(j.features||[]).filter(f=>!f.properties.countrycode||f.properties.countrycode==='BR').map(sugLabel)).catch(()=>null);
+  const nm=hasNum?osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null):Promise.resolve(null);
+  let [a,b]=await Promise.all([ph,nm]);
+  if(!hasNum&&(!a||!a.length)){b=await osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null);}
+  if(a===null&&b===null)return null;
+  const cn=S.city?norm(S.city.name):'';const inCity=r=>cn&&(norm(r.city).includes(cn)||norm(r.l2).includes(cn));
+  const seen=new Set();const out=[];
+  for(const r of [...(a||[]),...(b||[])]){const k=norm(r.l1)+'|'+r.lat.toFixed(3)+','+r.lng.toFixed(3);if(seen.has(k))continue;seen.add(k);r.d=hav(c,r);out.push(r);}
+  out.sort((x,y)=>(hasNum?((y.exact?1:0)-(x.exact?1:0)):0)||((inCity(y)?1:0)-(inCity(x)?1:0))||(x.d-y.d));
+  return out.slice(0,8);}
 function wireAddr(inp,sug,pick){const box={chosen:null};let tmr,seq=0;
   const bar=document.createElement('div');bar.className='citybar';sug.insertAdjacentElement('beforebegin',bar);
   const drawBar=()=>{const c=S.city;if(!c||!c.name){bar.innerHTML='<span>Procurando sua cidade…</span>';return;}
-    bar.innerHTML=c.on!==false?'Só endereços em <b>'+esc(c.name)+'</b> <button type="button" class="lnk" data-c="all">buscar em todas as cidades</button> <button type="button" class="lnk" data-c="re">atualizar cidade</button>'
+    bar.innerHTML=c.on!==false?'Só endereços na região de <b>'+esc(c.name)+'</b> <button type="button" class="lnk" data-c="all">buscar em todas as cidades</button> <button type="button" class="lnk" data-c="re">atualizar cidade</button>'
       :'Buscando em <b>todas as cidades</b> <button type="button" class="lnk" data-c="one">só em '+esc(c.name)+'</button>';};
   bar.addEventListener('click',async e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=b.dataset.c;
     if(k==='all'){S.city.on=false;}else if(k==='one'){S.city.on=true;}else{bar.innerHTML='<span>Atualizando…</span>';await detectCity(true);}
     save();drawBar();if(inp.value.trim().length>=4)box.run();});
   drawBar();detectCity().then(()=>{drawBar();if(!S.city)bar.innerHTML='<span>Cidade não identificada: buscando em todas.</span>';});
   const show=list=>{if(list===null){sug.innerHTML='<div class="sugnote">Busca de endereço indisponível aqui (no endereço do GitHub funciona). Cole coordenadas ou um link do Google Maps.</div>';return;}
-    if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' em '+esc(S.city.name)+'. Confira o nome ou toque em "buscar em todas as cidades".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
+    if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome ou toque em "buscar em todas as cidades".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
     box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':' · sem número exato')+'</span></button>').join('');};
   const choose=r=>{
     if(!r.exact&&!/\d/.test(inp.value)&&r.st){box.ctx=[r.l2.split(' · ')[0],r.city].filter(Boolean).join(', ');box.street=r;inp.value=r.st+', ';sug.innerHTML='';
