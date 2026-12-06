@@ -1002,10 +1002,10 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
   map.on('click',e=>{if(!pickMode)return;const {lat,lng}=e.latlng;
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
     else if(pickMode&&pickMode.move){const p=byId(pickMode.move);if(p){p.lat=lat;p.lng=lng;invalidate();save();render();toast('Posição corrigida. Toque em Otimizar se quiser recalcular.',4000);}}
-    else if(pickMode==='home'){S.home={lat,lng,name:'Casa'};save();render();toast('Casa marcada no mapa');}
+    else if(pickMode==='home'){const ph=pendingHome;pendingHome=null;S.home={lat,lng,name:ph?ph.name:'Casa',addr:ph?ph.addr:''};save();render();toast('Casa marcada no mapa');}
     else if(pickMode==='add'){const pa=pendingAdd;pendingAdd=null;const before=S.stops.length;addPts([{name:pa?pa.name:'Ponto '+(S.stops.length+1),lat,lng}]);if(pa&&S.stops.length>before)S.stops[S.stops.length-1].addr=pa.addr;save();render();toast('Parada adicionada');}
     pickMode=null;$('#mapnote').textContent=tileOk?'':$('#mapnote').dataset.base||'';map.getContainer().style.cursor='';});}
-let mkById={};let pendingAdd=null;
+let mkById={};let pendingAdd=null;let pendingHome=null;
 function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=orderedStops();const nx=nextStop();const pts=[];
   const st=startPoint();
   if(st&&!st.id){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
@@ -1229,7 +1229,10 @@ function setHomeSheet(){const h=S.home;
   '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="homegps">Usar onde estou agora</button><button class="btn" type="button" data-a="pickhome">Tocar no mapa</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
   const hb=wireAddr($('#homeTxt'),$('#homeSug'),$('#homePick'));
   $('#fHome').addEventListener('submit',async e=>{e.preventDefault();const r=await hb.resolve();if(!r)return;const nm=$('#homeNm').value.trim()||'Casa';
-    S.home={lat:r.lat,lng:r.lng,name:nm};save();close();render(true);toast('Casa salva');});}
+    if(r.lat==null){toast('Localizando a rua no mapa…');const g=await geoStreet(r);
+      if(g){r.lat=g.lat;r.lng=g.lng;}else{pendingHome={name:nm,addr:r.l1};close();pickMode='home';if(map)map.getContainer().style.cursor='crosshair';
+        $('#mapnote').textContent='Não achei essa rua no mapa gratuito. Toque no mapa onde fica '+r.l1+'.';window.scrollTo({top:0,behavior:'smooth'});return;}}
+    S.home={lat:r.lat,lng:r.lng,name:nm,addr:r.l1||'',sub:r.l2||''};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
   '<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button>'+
