@@ -996,9 +996,9 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
     else if(pickMode&&pickMode.move){const p=byId(pickMode.move);if(p){p.lat=lat;p.lng=lng;invalidate();save();render();toast('Posição corrigida. Toque em Otimizar se quiser recalcular.',4000);}}
     else if(pickMode==='home'){S.home={lat,lng,name:'Casa'};save();render();toast('Casa marcada no mapa');}
-    else if(pickMode==='add'){addPts([{name:'Ponto '+(S.stops.length+1),lat,lng}]);save();render();toast('Parada adicionada');}
+    else if(pickMode==='add'){const pa=pendingAdd;pendingAdd=null;const before=S.stops.length;addPts([{name:pa?pa.name:'Ponto '+(S.stops.length+1),lat,lng}]);if(pa&&S.stops.length>before)S.stops[S.stops.length-1].addr=pa.addr;save();render();toast('Parada adicionada');}
     pickMode=null;$('#mapnote').textContent=tileOk?'':$('#mapnote').dataset.base||'';map.getContainer().style.cursor='';});}
-let mkById={};
+let mkById={};let pendingAdd=null;
 function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=orderedStops();const nx=nextStop();const pts=[];
   const st=startPoint();
   if(st&&!st.id){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
@@ -1037,6 +1037,8 @@ async function enrichStop(p){
   if(!pc||!dist){const other=feats.map(f=>f.properties||{}).find(q=>(q.street||q.name)===best.street&&q.postcode);if(other){pc=pc||other.postcode;dist=dist||other.district||other.locality||'';}}
   const num=numOf(p.name)||pr.housenumber||'';
   const ok=bs>=0.5||!ut.length;
+  if(ok){try{const vs=await viacep(best.street+(numOf(p.name)?' '+numOf(p.name):''));const t=nameToks(best.street);const v=vs.find(x=>matchScore(t,x.st)>=0.8);
+    if(v){const num2=numOf(p.name)||pr.housenumber||'';p.addr={line:v.st+(num2?', '+num2:''),sub:v.l2,ok:true,auto:true};return true;}}catch(e){}}
   p.addr=ok?{line:best.street+(num?', '+num:''),sub:[dist,pr.city||pr.county,pc].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · '),ok:true,auto:true}
            :{line:p.name,sub:[dist,pr.city||pr.county].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · '),ok:false,auto:true};
   return true;}
@@ -1113,33 +1115,55 @@ function nomLabel(r){const a=r.address||{};const num=a.house_number;const st=a.r
   return {st,city:a.city||a.town||a.municipality||'',l1:st?(st+(num?', '+num:'')):(r.display_name||'').split(',')[0],l2:[a.suburb||a.neighbourhood,a.city||a.town||a.municipality,a.state,a.postcode].filter(Boolean).join(' · '),exact:!!num,lat:+r.lat,lng:+r.lon};}
 const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 let cityBusy=null;
+const UF={'acre':'AC','alagoas':'AL','amapa':'AP','amazonas':'AM','bahia':'BA','ceara':'CE','distrito federal':'DF','espirito santo':'ES','goias':'GO','maranhao':'MA','mato grosso':'MT','mato grosso do sul':'MS','minas gerais':'MG','para':'PA','paraiba':'PB','parana':'PR','pernambuco':'PE','piaui':'PI','rio de janeiro':'RJ','rio grande do norte':'RN','rio grande do sul':'RS','rondonia':'RO','roraima':'RR','santa catarina':'SC','sao paulo':'SP','sergipe':'SE','tocantins':'TO'};
+const cityUF=()=>S.city?(S.city.uf||(norm(S.city.name)==='sao paulo'?'SP':null)):null;
+function inRange(comp,n){if(!comp||!n)return true;const c=norm(comp);const x=parseInt(n,10);if(!x)return true;
+  if(c.includes('lado par')&&x%2)return false;if((c.includes('lado impar')||c.includes('lado ímpar'))&&!(x%2))return false;
+  let m;if((m=/de\s*(\d+)[^\d]*(?:\/\d+)?\s*a[o]?\s*(\d+)/.exec(c)))return x>=+m[1]&&x<=+m[2];
+  if((m=/ate\s*(\d+)/.exec(c)))return x<=+m[1];if((m=/de\s*(\d+).*ao fim/.exec(c)))return x>=+m[1];return true;}
+async function viacep(q){const uf=cityUF();if(!uf||!S.city)return [];
+  const street=norm(q).replace(/\d+[a-z]?\s*$/,'').replace(/[,.\-]/g,' ').split(/\s+/).filter(w=>w&&!['rua','r','av','avenida','travessa','tv','praca','pc','alameda','al','estrada','largo','viela'].includes(w)).join(' ').trim();
+  if(street.length<3)return [];
+  try{const j=await osrmFetch('https://viacep.com.br/ws/'+uf+'/'+encodeURIComponent(S.city.name)+'/'+encodeURIComponent(street)+'/json/',7000);
+    if(!Array.isArray(j))return [];const n=numOf(q.replace(/,?\s*$/,''));
+    let list=j.filter(e=>e.logradouro);const fit=list.filter(e=>inRange(e.complemento,n));if(fit.length)list=fit;
+    return list.map(e=>({st:e.logradouro,city:e.localidade,l1:e.logradouro+(n?', '+n:''),l2:[e.bairro,e.localidade,e.cep].filter(Boolean).join(' · '),exact:false,cep:true,lat:null,lng:null,bairro:e.bairro}));}catch(e){return [];}}
+async function geoStreet(r,center){const c=center||here||{lat:-23.64,lng:-46.64};const q=[r.st,r.bairro,r.city].filter(Boolean).join(', ');
+  try{const j=await osrmFetch('https://photon.komoot.io/api/?limit=5&lat='+c.lat.toFixed(4)+'&lon='+c.lng.toFixed(4)+'&q='+encodeURIComponent(q),7000);
+    const t=nameToks(r.st);for(const f of j.features||[]){const pr=f.properties||{};const st=pr.street||pr.name||'';if(matchScore(t,st)>=0.6)return {lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]};}}catch(e){}
+  try{const j=await osrmFetch('https://nominatim.openstreetmap.org/search?format=json&limit=3&countrycodes=br&q='+encodeURIComponent(q),8000);const t=nameToks(r.st);
+    for(const e of j||[]){if(matchScore(t,e.display_name||'')>=0.6)return {lat:+e.lat,lng:+e.lon};}}catch(e){}
+  return null;}
 async function detectCity(force){if(S.city&&S.city.name&&!force&&Date.now()-(S.city.at||0)<6*3600e3)return S.city.name;
   if(cityBusy)return cityBusy;
   const c=here||(S.home?{lat:S.home.lat,lng:S.home.lng}:null)||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:null);if(!c)return S.city?.name||null;
-  cityBusy=(async()=>{let name=null;
-    try{const j=await osrmFetch('https://photon.komoot.io/reverse?lat='+c.lat.toFixed(5)+'&lon='+c.lng.toFixed(5),7000);const pr=j.features?.[0]?.properties;name=pr?.city||pr?.county||null;}catch(e){}
-    if(!name){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&addressdetails=1&lat='+c.lat+'&lon='+c.lng,8000);const a=j.address||{};name=a.city||a.town||a.municipality||null;}catch(e){}}
-    if(name){S.city={name,at:Date.now(),on:S.city?.on!==false};save();}cityBusy=null;return name||S.city?.name||null;})();
+  cityBusy=(async()=>{let name=null,uf=null;
+    try{const j=await osrmFetch('https://photon.komoot.io/reverse?lat='+c.lat.toFixed(5)+'&lon='+c.lng.toFixed(5),7000);const pr=j.features?.[0]?.properties;name=pr?.city||pr?.county||null;uf=UF[norm(pr?.state)]||null;}catch(e){}
+    if(!name||!uf){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&addressdetails=1&lat='+c.lat+'&lon='+c.lng,8000);const a=j.address||{};name=name||a.city||a.town||a.municipality||null;uf=uf||(a['ISO3166-2-lvl4']||'').replace('BR-','')||UF[norm(a.state)]||null;}catch(e){}}
+    if(name){S.city={name,uf,at:Date.now(),on:S.city?.on!==false};save();}cityBusy=null;return name||S.city?.name||null;})();
   return cityBusy;}
 async function searchAddr(q,ctx,center){const c=center||here||(S.home?{lat:S.home.lat,lng:S.home.lng}:null)||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
   const full=ctx&&!q.toLowerCase().includes(ctx.toLowerCase())?q+', '+ctx:q;const hasNum=/\d/.test(q);
-  const near=!!(S.city&&S.city.on!==false);const dLa=0.35,dLo=0.4;
+  const near=!!(S.city&&S.city.on!==false);const dLa=0.22,dLo=0.24;
   const bb=[c.lng-dLo,c.lat-dLa,c.lng+dLo,c.lat+dLa].map(v=>v.toFixed(4));
   const phUrl='https://photon.komoot.io/api/?limit=10&lat='+c.lat.toFixed(4)+'&lon='+c.lng.toFixed(4)+(near?'&bbox='+bb.join(','):'')+'&q='+encodeURIComponent(full);
   const nmUrl='https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=6&countrycodes=br'+(near?'&bounded=1&viewbox='+[bb[0],bb[3],bb[2],bb[1]].join(','):'')+'&q='+encodeURIComponent(full);
   const ph=osrmFetch(phUrl,7000).then(j=>(j.features||[]).filter(f=>!f.properties.countrycode||f.properties.countrycode==='BR').map(sugLabel)).catch(()=>null);
   const nm=hasNum?osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null):Promise.resolve(null);
-  let [a,b]=await Promise.all([ph,nm]);
-  if(!hasNum&&(!a||!a.length)){b=await osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null);}
-  if(a===null&&b===null)return null;
+  const vc=near?viacep(q):Promise.resolve([]);
+  let [a,b,v]=await Promise.all([ph,nm,vc]);
+  if(!hasNum&&(!a||!a.length)&&!v.length){b=await osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null);}
+  if(a===null&&b===null&&!v.length)return null;
   const cn=S.city?norm(S.city.name):'';const inCity=r=>cn&&(norm(r.city).includes(cn)||norm(r.l2).includes(cn));
   const qt=nameToks(q),tn=numOf(q.replace(/,?\s*$/,''));
   const seen=new Set();const out=[];
-  for(const r of [...(a||[]),...(b||[])]){
-    r.ms=qt.length?matchScore(qt,r.st||r.l1):0;
+  for(const r of [...(a||[]),...(b||[]),...v]){
+    r.ms=qt.length?matchScore(qt,r.st||r.l1):0;if(r.cep){r.d=0;}
     if(!r.exact&&tn&&r.st&&r.ms>=0.5){r.l1=r.st+', '+tn;r.approx=true;}
     const k=r.exact?norm(r.l1)+'|'+r.lat.toFixed(4)+','+r.lng.toFixed(4):norm(r.l1)+'|'+norm(r.l2);
-    if(seen.has(k))continue;seen.add(k);r.d=hav(c,r);out.push(r);}
+    if(seen.has(k))continue;seen.add(k);if(!r.cep)r.d=hav(c,r);out.push(r);}
+  for(const r of out)if(r.cep){const twin=out.find(o=>!o.cep&&!o.exact&&norm(o.st)===norm(r.st));if(twin){r.lat=twin.lat;r.lng=twin.lng;twin.drop=true;}}
+  for(let i=out.length-1;i>=0;i--)if(out[i].drop)out.splice(i,1);
   out.sort((x,y)=>(y.ms-x.ms)||(hasNum?((y.exact?1:0)-(x.exact?1:0)):0)||((inCity(y)?1:0)-(inCity(x)?1:0))||(x.d-y.d));
   return out.slice(0,8);}
 function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,seq=0;
@@ -1153,7 +1177,7 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
   drawBar();detectCity().then(()=>{drawBar();if(!S.city)bar.innerHTML='<span>Cidade não identificada: buscando em todas.</span>';});
   const show=list=>{if(list===null){sug.innerHTML='<div class="sugnote">Busca de endereço indisponível aqui (no endereço do GitHub funciona). Cole coordenadas ou um link do Google Maps.</div>';return;}
     if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome ou toque em "buscar em todas as cidades".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
-    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':r.approx?' · posição do número aproximada':' · sem número exato')+'</span></button>').join('');};
+    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.cep?' · Correios':r.exact?'':r.approx?' · posição do número aproximada':' · sem número exato')+'</span></button>').join('');};
   const choose=r=>{
     if(!r.exact&&r.st&&opt.number){const typed=numOf(inp.value.trim());const n=typed||opt.number;
       finalize({...r,l1:r.st+', '+n,keepPin:true});return;}
@@ -1162,8 +1186,8 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
       $('#noNum').onclick=()=>{box.ctx=null;finalize(r);};inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}return;}
     finalize(r);};
   const finalize=r=>{box.chosen=r;sug.innerHTML='';if(opt.onPick)opt.onPick(r);
-    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+r.lat+','+r.lng+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
-    if(map)map.setView([r.lat,r.lng],17);};
+    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+(r.lat!=null&&!r.cep?r.lat+','+r.lng:encodeURIComponent(r.l1+', '+(r.l2||'')))+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
+    if(map&&r.lat!=null)map.setView([r.lat,r.lng],17);};
   sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
   box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
     sug.innerHTML='<div class="sugnote">Procurando…</div>';const r=await searchAddr(q,box.ctx,opt.center);if(my===seq)show(r);};
@@ -1176,6 +1200,9 @@ function addSheet(){sheet('<h2>Adicionar parada</h2><p>Digite o endereço com n�
   '<div class="row"><button class="btn pri" type="submit">Adicionar</button><button class="btn" type="button" data-a="pickadd">Tocar no mapa</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
   const ab=wireAddr($('#addTxt'),$('#addSug'),$('#addPick'));
   $('#fAdd').addEventListener('submit',async e=>{e.preventDefault();const r=await ab.resolve();if(!r)return;const nm=$('#addNm').value.trim();
+    if(r.lat==null){toast('Localizando a rua no mapa…');const g=await geoStreet(r);
+      if(g){r.lat=g.lat;r.lng=g.lng;}else{pendingAdd={name:nm||r.l1,addr:{line:r.l1,sub:r.l2||'',ok:true,auto:false}};close();pickMode='add';if(map)map.getContainer().style.cursor='crosshair';
+        $('#mapnote').textContent='Não achei essa rua no mapa gratuito. Toque no mapa onde fica '+r.l1+'.';window.scrollTo({top:0,behavior:'smooth'});return;}}
     const before=S.stops.length;addPts([{name:nm||r.l1||('Ponto '+(S.stops.length+1)),lat:r.lat,lng:r.lng}]);
     if(S.stops.length>before&&r.l1){S.stops[S.stops.length-1].addr={line:r.l1,sub:r.l2||'',ok:true,auto:false};}
     save();close();render(true);toast('Parada adicionada');if(!r.l1)setTimeout(()=>enrichAll(false),500);});}
@@ -1207,7 +1234,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
       '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="readdr" data-id="'+id+'">Buscar de novo</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     let picked=null;
     wireAddr($('#eaL'),$('#eaSug'),$('#eaPick'),{center:{lat:p.lat,lng:p.lng},number:numOf(p.name)||numOf(ad.line),onPick:r=>{picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';
-      const d=hav(p,r);$('#eaMvW').style.display=(d>0.03&&r.exact&&!r.keepPin)?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
+      const d=r.lat!=null?hav(p,r):0;$('#eaMvW').style.display=(d>0.03&&r.exact&&!r.keepPin)?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
     $('#fEa').addEventListener('submit',ev=>{ev.preventDefault();const line=$('#eaL').value.trim();
       p.addr={line:line||p.name,sub:$('#eaS').value.trim(),ok:true,auto:false};
       if(picked&&$('#eaMv').checked){p.lat=picked.lat;p.lng=picked.lng;invalidate();}
