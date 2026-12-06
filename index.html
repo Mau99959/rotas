@@ -1133,9 +1133,14 @@ async function searchAddr(q,ctx,center){const c=center||here||(S.home?{lat:S.hom
   if(!hasNum&&(!a||!a.length)){b=await osrmFetch(nmUrl,8000).then(j=>(j||[]).map(nomLabel)).catch(()=>null);}
   if(a===null&&b===null)return null;
   const cn=S.city?norm(S.city.name):'';const inCity=r=>cn&&(norm(r.city).includes(cn)||norm(r.l2).includes(cn));
+  const qt=nameToks(q),tn=numOf(q.replace(/,?\s*$/,''));
   const seen=new Set();const out=[];
-  for(const r of [...(a||[]),...(b||[])]){const k=norm(r.l1)+'|'+r.lat.toFixed(3)+','+r.lng.toFixed(3);if(seen.has(k))continue;seen.add(k);r.d=hav(c,r);out.push(r);}
-  out.sort((x,y)=>(hasNum?((y.exact?1:0)-(x.exact?1:0)):0)||((inCity(y)?1:0)-(inCity(x)?1:0))||(x.d-y.d));
+  for(const r of [...(a||[]),...(b||[])]){
+    r.ms=qt.length?matchScore(qt,r.st||r.l1):0;
+    if(!r.exact&&tn&&r.st&&r.ms>=0.5){r.l1=r.st+', '+tn;r.approx=true;}
+    const k=r.exact?norm(r.l1)+'|'+r.lat.toFixed(4)+','+r.lng.toFixed(4):norm(r.l1)+'|'+norm(r.l2);
+    if(seen.has(k))continue;seen.add(k);r.d=hav(c,r);out.push(r);}
+  out.sort((x,y)=>(y.ms-x.ms)||(hasNum?((y.exact?1:0)-(x.exact?1:0)):0)||((inCity(y)?1:0)-(inCity(x)?1:0))||(x.d-y.d));
   return out.slice(0,8);}
 function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,seq=0;
   const bar=document.createElement('div');bar.className='citybar';sug.insertAdjacentElement('beforebegin',bar);
@@ -1148,7 +1153,7 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
   drawBar();detectCity().then(()=>{drawBar();if(!S.city)bar.innerHTML='<span>Cidade não identificada: buscando em todas.</span>';});
   const show=list=>{if(list===null){sug.innerHTML='<div class="sugnote">Busca de endereço indisponível aqui (no endereço do GitHub funciona). Cole coordenadas ou um link do Google Maps.</div>';return;}
     if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome ou toque em "buscar em todas as cidades".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
-    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':' · sem número exato')+'</span></button>').join('');};
+    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':r.approx?' · posição do número aproximada':' · sem número exato')+'</span></button>').join('');};
   const choose=r=>{
     if(!r.exact&&r.st&&opt.number){const typed=numOf(inp.value.trim());const n=typed||opt.number;
       finalize({...r,l1:r.st+', '+n,keepPin:true});return;}
