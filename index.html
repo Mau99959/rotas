@@ -1150,12 +1150,14 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
     if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome ou toque em "buscar em todas as cidades".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
     box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.exact?'':' · sem número exato')+'</span></button>').join('');};
   const choose=r=>{
+    if(!r.exact&&r.st&&opt.number){const typed=numOf(inp.value.trim());const n=typed||opt.number;
+      finalize({...r,l1:r.st+', '+n,keepPin:true});return;}
     if(!r.exact&&!/\d/.test(inp.value)&&r.st){box.ctx=[r.l2.split(' · ')[0],r.city].filter(Boolean).join(', ');box.street=r;inp.value=r.st+', ';sug.innerHTML='';
       pick.innerHTML='<b>Agora digite o número</b> da '+esc(r.st)+(r.l2?' ('+esc(r.l2)+')':'')+' e escolha de novo na lista.<br><button type="button" class="btn sm" id="noNum" style="margin-top:6px">Usar a rua sem número</button>';
       $('#noNum').onclick=()=>{box.ctx=null;finalize(r);};inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}return;}
     finalize(r);};
   const finalize=r=>{box.chosen=r;sug.innerHTML='';if(opt.onPick)opt.onPick(r);
-    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+r.lat+','+r.lng+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
+    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+r.lat+','+r.lng+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
     if(map)map.setView([r.lat,r.lng],17);};
   sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
   box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
@@ -1199,8 +1201,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
       '<label class="chk" id="eaMvW" style="display:none;margin-top:10px"><input type="checkbox" id="eaMv"><span>Mover o pin para esse endereço</span></label>'+
       '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="readdr" data-id="'+id+'">Buscar de novo</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     let picked=null;
-    wireAddr($('#eaL'),$('#eaSug'),$('#eaPick'),{center:{lat:p.lat,lng:p.lng},onPick:r=>{picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';
-      const d=hav(p,r);$('#eaMvW').style.display=d>0.03?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
+    wireAddr($('#eaL'),$('#eaSug'),$('#eaPick'),{center:{lat:p.lat,lng:p.lng},number:numOf(p.name)||numOf(ad.line),onPick:r=>{picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';
+      const d=hav(p,r);$('#eaMvW').style.display=(d>0.03&&r.exact&&!r.keepPin)?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
     $('#fEa').addEventListener('submit',ev=>{ev.preventDefault();const line=$('#eaL').value.trim();
       p.addr={line:line||p.name,sub:$('#eaS').value.trim(),ok:true,auto:false};
       if(picked&&$('#eaMv').checked){p.lat=picked.lat;p.lng=picked.lng;invalidate();}
