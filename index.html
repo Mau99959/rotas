@@ -764,6 +764,7 @@ li.st.flash{outline:3px solid var(--yel);outline-offset:-3px;background:color-mi
 @media(max-width:370px){li.st{grid-template-columns:40px minmax(0,1fr)}li.st .acts{grid-column:2;justify-content:flex-start}}
 button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}button.num:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
 .pin.pulse{animation:pp .5s ease-in-out 5 alternate;box-shadow:0 0 0 8px rgba(255,230,0,.55),0 2px 4px rgba(0,0,0,.35)}@keyframes pp{to{transform:rotate(-45deg) scale(1.45)}}@media(prefers-reduced-motion:reduce){.pin.pulse{animation:none}}
+.poplink{background:none;border:0;padding:2px 0;font:700 15px/1.3 "Hanken Grotesk",system-ui,sans-serif;color:#111110;text-decoration:underline;cursor:pointer;text-align:left}.popsub{font-size:12px;color:#6b6b66;margin:2px 0 6px}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -988,6 +989,7 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
   tl.on('tileload',()=>{tileOk++;$('#map').classList.remove('notiles');if(!pickMode)$('#mapnote').textContent='';});
   tl.on('tileerror',()=>{tileFail++;if(!tileOk){$('#map').classList.add('notiles');$('#mapnote').textContent='Fundo do mapa bloqueado aqui: os pins aparecem sobre uma grade. No endereço próprio (GitHub Pages) as ruas aparecem.';}});
   layer=L.layerGroup().addTo(map);
+  map.on('popupopen',e=>{const b=e.popup.getElement()?.querySelector('.poplink');if(b)b.onclick=()=>{const id=b.dataset.id;map.closePopup();focusStop(id);};});
   map.on('click',e=>{if(!pickMode)return;const {lat,lng}=e.latlng;
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
     else if(pickMode&&pickMode.move){const p=byId(pickMode.move);if(p){p.lat=lat;p.lng=lng;invalidate();save();render();toast('Posição corrigida. Toque em Otimizar se quiser recalcular.',4000);}}
@@ -1001,7 +1003,7 @@ function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=ord
   if(S.home)L.marker([S.home.lat,S.home.lng],{icon:L.divIcon({className:'',html:'<div class="pin h"><span>C</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindPopup('<b>'+esc(S.home.name||'Casa')+'</b><br><a href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a>');
   ord.forEach((p,i)=>{const cls=p.done?'done':(nx&&nx.id===p.id?'cur':'');
     mkById[p.id]=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"><span>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
-      .addTo(layer).on('click',()=>focusStop(p.id));
+      .addTo(layer).bindPopup('<button type="button" class="poplink" data-id="'+p.id+'">'+(i+1)+'. '+esc(p.name)+'</button><div class="popsub">toque no endereço para ver na lista</div><a href="'+gUrl(p)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(p)+'" target="_blank" rel="noopener">Waze</a>',{closeButton:true,autoPan:true});
     pts.push([p.lat,p.lng]);});
   if(S.total!=null){let line=S.geom;if(!line){line=[];if(st&&!st.id)line.push([st.lat,st.lng]);for(const p of ord)if(!p.done)line.push([p.lat,p.lng]);const en=endPoint(st);if(en&&!en.id)line.push([en.lat,en.lng]);}
     if(line.length>1)L.polyline(line,{color:'#111110',weight:4,opacity:.75,dashArray:S.geom?null:'6 6'}).addTo(layer);}
