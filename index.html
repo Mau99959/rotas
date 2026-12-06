@@ -1121,7 +1121,7 @@ async function detectCity(force){if(S.city&&S.city.name&&!force&&Date.now()-(S.c
     if(!name){try{const j=await osrmFetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&addressdetails=1&lat='+c.lat+'&lon='+c.lng,8000);const a=j.address||{};name=a.city||a.town||a.municipality||null;}catch(e){}}
     if(name){S.city={name,at:Date.now(),on:S.city?.on!==false};save();}cityBusy=null;return name||S.city?.name||null;})();
   return cityBusy;}
-async function searchAddr(q,ctx){const c=here||(S.home?{lat:S.home.lat,lng:S.home.lng}:null)||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
+async function searchAddr(q,ctx,center){const c=center||here||(S.home?{lat:S.home.lat,lng:S.home.lng}:null)||(map?{lat:map.getCenter().lat,lng:map.getCenter().lng}:{lat:-23.64,lng:-46.64});
   const full=ctx&&!q.toLowerCase().includes(ctx.toLowerCase())?q+', '+ctx:q;const hasNum=/\d/.test(q);
   const near=!!(S.city&&S.city.on!==false);const dLa=0.35,dLo=0.4;
   const bb=[c.lng-dLo,c.lat-dLa,c.lng+dLo,c.lat+dLa].map(v=>v.toFixed(4));
@@ -1137,7 +1137,7 @@ async function searchAddr(q,ctx){const c=here||(S.home?{lat:S.home.lat,lng:S.hom
   for(const r of [...(a||[]),...(b||[])]){const k=norm(r.l1)+'|'+r.lat.toFixed(3)+','+r.lng.toFixed(3);if(seen.has(k))continue;seen.add(k);r.d=hav(c,r);out.push(r);}
   out.sort((x,y)=>(hasNum?((y.exact?1:0)-(x.exact?1:0)):0)||((inCity(y)?1:0)-(inCity(x)?1:0))||(x.d-y.d));
   return out.slice(0,8);}
-function wireAddr(inp,sug,pick){const box={chosen:null};let tmr,seq=0;
+function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,seq=0;
   const bar=document.createElement('div');bar.className='citybar';sug.insertAdjacentElement('beforebegin',bar);
   const drawBar=()=>{const c=S.city;if(!c||!c.name){bar.innerHTML='<span>Procurando sua cidade…</span>';return;}
     bar.innerHTML=c.on!==false?'Só endereços na região de <b>'+esc(c.name)+'</b> <button type="button" class="lnk" data-c="all">buscar em todas as cidades</button> <button type="button" class="lnk" data-c="re">atualizar cidade</button>'
@@ -1154,12 +1154,12 @@ function wireAddr(inp,sug,pick){const box={chosen:null};let tmr,seq=0;
       pick.innerHTML='<b>Agora digite o número</b> da '+esc(r.st)+(r.l2?' ('+esc(r.l2)+')':'')+' e escolha de novo na lista.<br><button type="button" class="btn sm" id="noNum" style="margin-top:6px">Usar a rua sem número</button>';
       $('#noNum').onclick=()=>{box.ctx=null;finalize(r);};inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}return;}
     finalize(r);};
-  const finalize=r=>{box.chosen=r;sug.innerHTML='';
+  const finalize=r=>{box.chosen=r;sug.innerHTML='';if(opt.onPick)opt.onPick(r);
     pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+r.lat+','+r.lng+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
     if(map)map.setView([r.lat,r.lng],17);};
   sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
   box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
-    sug.innerHTML='<div class="sugnote">Procurando…</div>';const r=await searchAddr(q,box.ctx);if(my===seq)show(r);};
+    sug.innerHTML='<div class="sugnote">Procurando…</div>';const r=await searchAddr(q,box.ctx,opt.center);if(my===seq)show(r);};
   inp.addEventListener('input',()=>{box.chosen=null;if(!box.street||!inp.value.startsWith(box.street.st)){box.ctx=null;box.street=null;pick.innerHTML='';}clearTimeout(tmr);tmr=setTimeout(box.run,600);});
   box.resolve=async()=>{if(box.chosen)return box.chosen;const q=inp.value.trim();const ll=parseLL(q);if(ll)return {...ll,l1:'',exact:true};
     await box.run();toast(box.list&&box.list.length?'Escolha uma das opções da lista':'Não achei esse endereço',3500);return null;};
@@ -1195,9 +1195,16 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
   else if(a==='editaddr'){const p=byId(id);const ad=p.addr||{line:p.name,sub:''};
-    sheet('<h2>Endereço completo</h2><p>Aparece na lista e no balão do pin. O nome curto do mapa continua o mesmo.</p><form id="fEa"><input type="text" id="eaL" value="'+esc(ad.line)+'" placeholder="Ex.: Praça Barão de Japurá, 280"><input type="text" id="eaS" style="margin-top:8px" value="'+esc(ad.sub)+'" placeholder="Bairro · Cidade · CEP">'+
+    sheet('<h2>Endereço completo</h2><p>Digite e escolha na lista (as sugestões começam perto deste pin), ou escreva à mão. O nome curto do mapa continua o mesmo.</p><form id="fEa"><input type="text" id="eaL" value="'+esc(ad.line)+'" placeholder="Ex.: Praça Barão de Japurá, 280" autocomplete="off"><div class="sug" id="eaSug"></div><div class="pickd" id="eaPick"></div><input type="text" id="eaS" style="margin-top:8px" value="'+esc(ad.sub)+'" placeholder="Bairro · Cidade · CEP" autocomplete="off">'+
+      '<label class="chk" id="eaMvW" style="display:none;margin-top:10px"><input type="checkbox" id="eaMv"><span>Mover o pin para esse endereço</span></label>'+
       '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="readdr" data-id="'+id+'">Buscar de novo</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
-    $('#fEa').addEventListener('submit',ev=>{ev.preventDefault();p.addr={line:$('#eaL').value.trim()||p.name,sub:$('#eaS').value.trim(),ok:true,auto:false};save();close();render();toast('Endereço salvo');});}
+    let picked=null;
+    wireAddr($('#eaL'),$('#eaSug'),$('#eaPick'),{center:{lat:p.lat,lng:p.lng},onPick:r=>{picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';
+      const d=hav(p,r);$('#eaMvW').style.display=d>0.03?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
+    $('#fEa').addEventListener('submit',ev=>{ev.preventDefault();const line=$('#eaL').value.trim();
+      p.addr={line:line||p.name,sub:$('#eaS').value.trim(),ok:true,auto:false};
+      if(picked&&$('#eaMv').checked){p.lat=picked.lat;p.lng=picked.lng;invalidate();}
+      save();close();render();toast('Endereço salvo');});}
   else if(a==='readdr'){const p=byId(id);toast('Buscando endereço…');try{if(await enrichStop(p)){save();close();render();toast('Endereço atualizado');}else toast('Não achei dados pra esse ponto');}catch(e){toast('Sem conexão com o serviço de endereços');}}
   else if(a==='enrich'){close();enrichAll(true);}
   else if(a==='locate'){locateStop(id);}
