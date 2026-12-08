@@ -774,6 +774,7 @@ button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}
 .bar{flex-wrap:nowrap;gap:4px;align-items:center}.bar #bOpt{flex:1 1 auto;white-space:nowrap;font-size:25px;padding:0 6px;min-height:48px;letter-spacing:-.01em}.bar .ib.bb{width:42px;height:48px}.bar .ib.bb img{width:30px;height:30px}
 .bar .ib.hm{background:#111110;color:var(--yel);border-color:#111110}.bar .ib.mn{font-size:22px;font-weight:600}
 @media(max-width:380px){.bar #bOpt{font-size:21px}}@media(max-width:340px){.bar{flex-wrap:wrap}}
+.sw{display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap}.leaflet-popup-content .sw{flex-wrap:nowrap}.swb{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid rgba(0,0,0,.35);cursor:pointer;padding:0}.swb.on{outline:3px solid #111110;outline-offset:2px}.swrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.swrow .swb.on{outline-color:var(--ink)}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -998,7 +999,8 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
   tl.on('tileload',()=>{tileOk++;$('#map').classList.remove('notiles');if(!pickMode)$('#mapnote').textContent='';});
   tl.on('tileerror',()=>{tileFail++;if(!tileOk){$('#map').classList.add('notiles');$('#mapnote').textContent='Fundo do mapa bloqueado aqui: os pins aparecem sobre uma grade. No endereço próprio (GitHub Pages) as ruas aparecem.';}});
   layer=L.layerGroup().addTo(map);
-  map.on('popupopen',e=>{const b=e.popup.getElement()?.querySelector('.poplink');if(b)b.onclick=()=>{const id=b.dataset.id;map.closePopup();focusStop(id);};});
+  map.on('popupopen',e=>{const el=e.popup.getElement();const b=el?.querySelector('.poplink');if(b)b.onclick=()=>{const id=b.dataset.id;map.closePopup();focusStop(id);};
+    el?.querySelectorAll('.swb').forEach(x=>x.onclick=()=>{const id=x.dataset.id;setColor(id,x.dataset.col);map.closePopup();render();setTimeout(()=>mkById[id]?.openPopup(),50);});});
   map.on('click',e=>{if(!pickMode)return;const {lat,lng}=e.latlng;
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
     else if(pickMode&&pickMode.move){const p=byId(pickMode.move);if(p){p.lat=lat;p.lng=lng;invalidate();save();render();toast('Posição corrigida. Toque em Otimizar se quiser recalcular.',4000);}}
@@ -1011,8 +1013,8 @@ function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=ord
   if(st&&!st.id){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
   if(S.home)L.marker([S.home.lat,S.home.lng],{icon:L.divIcon({className:'',html:'<div class="pin h"><span>C</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindPopup('<b>'+esc(S.home.name||'Casa')+'</b><br><a href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a>');
   ord.forEach((p,i)=>{const cls=p.done?'done':(nx&&nx.id===p.id?'cur':'');
-    mkById[p.id]=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"><span>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
-      .addTo(layer).bindPopup('<button type="button" class="poplink" data-id="'+p.id+'">'+(i+1)+'. '+esc(addrLine(p))+'</button>'+(addrSub(p)?'<div class="popad">'+esc(addrSub(p))+'</div>':'')+(p.addr&&!p.addr.ok?'<div class="popad warn">rua não confirmada</div>':'')+'<div class="popsub">toque no endereço para ver na lista</div><a href="'+gUrl(p)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(p)+'" target="_blank" rel="noopener">Waze</a>',{closeButton:true,autoPan:true});
+    mkById[p.id]=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"'+pinStyle(p)+'><span'+pinTxt(p)+'>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
+      .addTo(layer).bindPopup('<button type="button" class="poplink" data-id="'+p.id+'">'+(i+1)+'. '+esc(addrLine(p))+'</button>'+(addrSub(p)?'<div class="popad">'+esc(addrSub(p))+'</div>':'')+(p.addr&&!p.addr.ok?'<div class="popad warn">rua não confirmada</div>':'')+'<div class="popsub">toque no endereço para ver na lista</div>'+swatches(p)+'<a href="'+gUrl(p)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(p)+'" target="_blank" rel="noopener">Waze</a>',{closeButton:true,autoPan:true,minWidth:230});
     pts.push([p.lat,p.lng]);});
   if(S.total!=null){let line=S.geom;if(!line){line=[];if(st&&!st.id)line.push([st.lat,st.lng]);for(const p of ord)if(!p.done)line.push([p.lat,p.lng]);const en=endPoint(st);if(en&&!en.id)line.push([en.lat,en.lng]);}
     if(line.length>1)L.polyline(line,{color:'#111110',weight:4,opacity:.75,dashArray:S.geom?null:'6 6'}).addTo(layer);}
@@ -1062,6 +1064,13 @@ async function enrichAll(force){if(enrichBusy)return;const todo=S.stops.filter(p
   else if(force)toast('Não consegui buscar os endereços agora (sem internet ou serviço fora do ar)',4500);}
 const addrLine=p=>p.addr&&p.addr.line?p.addr.line:p.name;
 const addrSub=p=>p.addr&&p.addr.sub?p.addr.sub:'';
+const COLORS=[['','Amarelo (padrão)','#ffe600','#111110'],['g','Verde','#2e9e44','#fff'],['b','Azul','#1a73e8','#fff'],['r','Vermelho','#d93025','#fff'],['p','Roxo','#8e44ad','#fff'],['o','Laranja','#ff8c00','#111110']];
+const colOf=p=>p&&p.color?COLORS.find(c=>c[0]===p.color):null;
+const pinStyle=p=>{const c=colOf(p);return c&&!p.done?' style="background:'+c[2]+'"':'';};
+const pinTxt=p=>{const c=colOf(p);return c&&!p.done?' style="color:'+c[3]+'"':'';};
+const numStyle=p=>{const c=colOf(p);return c&&!p.done?' style="background:'+c[2]+';color:'+c[3]+'"':'';};
+function setColor(id,col){const p=byId(id);if(!p)return;if(col)p.color=col;else delete p.color;save();}
+function swatches(p,menu){return '<span class="sw">'+COLORS.map(c=>'<button type="button" class="swb'+((p.color||'')===c[0]?' on':'')+'"'+(menu?' data-a="col"':'')+' data-id="'+p.id+'" data-col="'+c[0]+'" style="background:'+c[2]+'" aria-label="'+c[1]+'" title="'+c[1]+'"></button>').join('')+'</span>';}
 /* ---------- navegação ---------- */
 const gUrl=p=>'https://www.google.com/maps/dir/?api=1&destination='+p.lat+','+p.lng+'&travelmode=driving';
 const wUrl=p=>'https://waze.com/ul?ll='+p.lat+','+p.lng+'&navigate=yes';
@@ -1100,7 +1109,7 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   else{let prev=st&&!st.id?st:null;
     L_.innerHTML=ord.map((p,i)=>{let leg='';if(!p.done&&prev){const lg=S.legs&&S.legs[p.id];const from=prev.id||'start';leg=(lg&&lg.from===from)?km(lg.d)+' da anterior, pelas ruas':km(hav(prev,p))+' da anterior, em linha reta';}if(!p.done)prev=p;
       const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',en&&en.id===p.id?'fim':'',leg||'',p.done?'feita':''].filter(Boolean).join(' · ');
-      return '<li id="st-'+p.id+'" class="st'+(p.done?' done':'')+(nx&&nx.id===p.id?' cur':'')+'"><button type="button" class="num'+((S.start.type==='stop'&&S.start.id===p.id)?' s':'')+'" data-a="locate" data-id="'+p.id+'" aria-label="Mostrar no mapa">'+(i+1)+'</button>'+
+      return '<li id="st-'+p.id+'" class="st'+(p.done?' done':'')+(nx&&nx.id===p.id?' cur':'')+'"><button type="button" class="num'+((S.start.type==='stop'&&S.start.id===p.id)?' s':'')+'" data-a="locate" data-id="'+p.id+'" aria-label="Mostrar no mapa"'+numStyle(p)+'>'+(i+1)+'</button>'+
         '<div>'+(nx&&nx.id===p.id?'<span class="tag">PRÓXIMA</span>':'')+'<div class="nm">'+esc(addrLine(p))+'</div>'+(addrSub(p)?'<div class="ad">'+esc(addrSub(p))+'</div>':'')+(p.addr&&!p.addr.ok?'<div class="ad warn">rua não confirmada: use + → Editar endereço completo</div>':'')+'<div class="sub">'+esc(tags)+'</div></div>'+
         '<div class="acts"><button class="ib ok'+(p.done?' on':'')+'" data-a="done" data-id="'+p.id+'" aria-label="'+(p.done?'Desmarcar parada':'Marcar como feita')+'" aria-pressed="'+p.done+'">'+CHECK+'</button>'+
         '<a class="ib wz" href="'+wUrl(p)+'" target="_blank" rel="noopener" aria-label="Abrir no Waze">W</a><a class="ib gm" href="'+gUrl(p)+'" target="_blank" rel="noopener" aria-label="Abrir no Google Maps">G</a>'+
@@ -1117,7 +1126,7 @@ function stopMenu(id){const p=byId(id);if(!p)return;
   sheet('<h2>'+esc(addrLine(p))+'</h2><p>'+(addrSub(p)?esc(addrSub(p))+'<br>':'')+'No mapa: '+esc(p.name)+' · '+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'</p><div class="list">'+
   '<a class="btn" href="'+gUrl(p)+'" target="_blank" rel="noopener">Abrir no Google Maps</a><a class="btn" href="'+wUrl(p)+'" target="_blank" rel="noopener">Abrir no Waze</a>'+
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
-  '<button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
+  '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div><button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
   '<button class="btn" data-a="del" data-id="'+id+'" style="color:var(--bad)">Remover parada</button><button class="btn" data-a="close">Fechar</button></div>');}
 /* ---------- busca de endereço com sugestões ---------- */
 function sugLabel(f){const p=f.properties||{};const num=p.housenumber;
@@ -1244,6 +1253,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='col'){setColor(id,b.dataset.col);render();stopMenu(id);}
   else if(a==='editaddr'){const p=byId(id);const ad=p.addr||{line:p.name,sub:''};
     sheet('<h2>Endereço completo</h2><p>Digite e escolha na lista (as sugestões começam perto deste pin), ou escreva à mão. O nome curto do mapa continua o mesmo.</p><form id="fEa"><input type="text" id="eaL" value="'+esc(ad.line)+'" placeholder="Ex.: Praça Barão de Japurá, 280" autocomplete="off"><div class="sug" id="eaSug"></div><div class="pickd" id="eaPick"></div><input type="text" id="eaS" style="margin-top:8px" value="'+esc(ad.sub)+'" placeholder="Bairro · Cidade · CEP" autocomplete="off">'+
       '<label class="chk" id="eaMvW" style="display:none;margin-top:10px"><input type="checkbox" id="eaMv"><span>Mover o pin para esse endereço</span></label>'+
