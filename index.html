@@ -805,7 +805,7 @@ header .meta{font-size:13px}.rtrow{display:grid;grid-template-columns:1fr 1fr;ga
     </div>
     <div class="ends">
       <div><label for="selStart">Início</label>
-        <select id="selStart"><option value="none">Qualquer parada</option><option value="gps">Minha localização (GPS)</option><option value="far">Parada mais longe de mim</option><option value="map">Ponto tocado no mapa</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
+        <select id="selStart"><option value="none">Qualquer parada</option><option value="gps">Minha localização (GPS)</option><option value="near">Parada mais perto de mim</option><option value="far">Parada mais longe de mim</option><option value="map">Ponto tocado no mapa</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
         <div class="endinfo" id="startInfo"></div></div>
       <div><label for="selEnd">Fim</label>
         <select id="selEnd"><option value="free">Onde for mais curto</option><option value="return">Voltar ao início</option><option value="far">Ponto mais distante</option><option value="home">Casa</option><option value="stop">Uma parada da lista</option></select>
@@ -956,16 +956,21 @@ function startWatch(){if(watchId!==null||!navigator.geolocation)return;
   try{watchId=navigator.geolocation.watchPosition(p=>{const first=!here;here={lat:p.coords.latitude,lng:p.coords.longitude};hereAt=Date.now();drawHere();if(first&&!S.stops.length&&map)map.setView([here.lat,here.lng],15);},err=>{if(err&&err.code===1){watchId=null;$('#mapnote').textContent='Sem permissão de localização: a bolinha azul não aparece. No Chrome, toque no ícone ao lado do endereço → Permissões → Localização → Permitir.';}},{enableHighAccuracy:true,maximumAge:5000});}catch(e){}}
 function drawHere(){if(!map||!here)return;const ll=[here.lat,here.lng];
   if(!hereMk)hereMk=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="here"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000,interactive:false}).addTo(map);else hereMk.setLatLng(ll);}
-async function refreshGps(){const ty=S.start.type;if(ty!=='gps'&&ty!=='far')return true;
+async function refreshGps(){const ty=S.start.type;if(ty!=='gps'&&ty!=='far'&&ty!=='near')return true;
   if(here&&Date.now()-hereAt<20000){S.start={type:ty,lat:here.lat,lng:here.lng};save();return true;}
   toast('Atualizando sua localização…',10000);const b=$('#bOpt');b.disabled=true;b.textContent='Localizando…';
   try{const p=await getPos();hereAt=Date.now();S.start={type:ty,lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};drawHere();save();return true;}
   catch(e){if(okLL(S.start.lat,S.start.lng)){toast('Não consegui a localização nova; usei a última conhecida.',4500);return true;}
     toast('Localização indisponível. Confira o GPS e a permissão do site.',5000);return false;}
   finally{b.disabled=false;b.textContent='Otimizar rota';}}
+function nearestFrom(R,pend,en){let F=null,bd=Infinity;for(const p of pend){if(p.id===R.id||(en&&en.id===p.id))continue;const d=hav(R,p);if(d<bd){bd=d;F=p;}}return F;}
 function farthestFrom(R,pend,en){let F=null,bd=-1;for(const p of pend){if(p.id===R.id||(en&&en.id===p.id))continue;const d=hav(R,p);if(d>bd){bd=d;F=p;}}return F;}
 async function optimize(){if(!(await refreshGps()))return;startWatch();const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.done);
   const R=startPoint();let st=R,en=endPoint(R),F=null,ghost=false;
+  if(S.start.type==='near'){
+    if(!R){toast('Não consegui sua localização para achar a parada mais perto',5000);return;}
+    F=nearestFrom(R,pend,en);if(F)st={id:F.id,lat:F.lat,lng:F.lng,name:F.name};
+  }
   if(S.start.type==='far'){
     if(!R){toast('Não consegui sua localização para achar a parada mais longe',5000);return;}
     if(S.end.type==='free'||S.end.type==='far')en=null;
@@ -999,7 +1004,7 @@ async function optimize(){if(!(await refreshGps()))return;startWatch();const pen
 const byId=id=>S.stops.find(p=>p.id===id);
 function startPoint(){const s=S.start;if(s.type==='stop'){const p=byId(s.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
   if(s.type==='home'&&S.home)return {lat:S.home.lat,lng:S.home.lng,name:S.home.name||'Casa'};
-  if((s.type==='gps'||s.type==='far'||s.type==='map')&&okLL(s.lat,s.lng))return {lat:s.lat,lng:s.lng,name:s.type==='map'?'Ponto no mapa':'Minha localização'};return null;}
+  if((s.type==='gps'||s.type==='far'||s.type==='near'||s.type==='map')&&okLL(s.lat,s.lng))return {lat:s.lat,lng:s.lng,name:s.type==='map'?'Ponto no mapa':'Minha localização'};return null;}
 function endPoint(st){const e=S.end;if(e.type==='return'&&st)return {lat:st.lat,lng:st.lng,name:'Volta ao início',ret:true};
   if(e.type==='stop'){const p=byId(e.id);return p?{id:p.id,lat:p.lat,lng:p.lng,name:p.name}:null;}
   if(e.type==='home'&&S.home)return {lat:S.home.lat,lng:S.home.lng,name:S.home.name||'Casa',ret:true};
@@ -1119,7 +1124,7 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   const st=startPoint();
   $('#selStart').value=S.start.type;$('#selEnd').value=S.end.type;
   const en0=endPoint(st);
-  $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='far'?(!st?'sem posição':(()=>{const F=farthestFrom(st,pend,S.end.type==='stop'||S.end.type==='home'||S.end.type==='return'?en0:null);return F?'Começa em '+F.name+' ('+km(hav(st,F))+' daqui)'+(S.end.type==='free'||S.end.type==='far'?' e termina perto de você':''):'GPS ok';})()):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):S.start.type==='home'?(st?st.name:'cadastre em "Casa"'):'';
+  $('#startInfo').textContent=S.start.type==='stop'?(st?st.name:'toque em "Início" numa parada'):S.start.type==='gps'?(st?'GPS ok':'sem posição'):S.start.type==='near'?(!st?'sem posição':(()=>{const F=nearestFrom(st,pend,S.end.type==='stop'?en0:null);return F?'Começa em '+F.name+' ('+km(hav(st,F))+' daqui)':'GPS ok';})()):S.start.type==='far'?(!st?'sem posição':(()=>{const F=farthestFrom(st,pend,S.end.type==='stop'||S.end.type==='home'||S.end.type==='return'?en0:null);return F?'Começa em '+F.name+' ('+km(hav(st,F))+' daqui)'+(S.end.type==='free'||S.end.type==='far'?' e termina perto de você':''):'GPS ok';})()):S.start.type==='map'?(st?'ponto marcado':'toque no mapa'):S.start.type==='home'?(st?st.name:'cadastre em "Casa"'):'';
   const en=endPoint(st);$('#endInfo').textContent=S.end.type==='stop'?(en?en.name:'toque em "Fim" numa parada'):S.end.type==='far'?(en?en.name+(st?' · '+km(hav(st,en)):''):'defina um início'):S.end.type==='return'&&!st?'defina um início':S.end.type==='home'?(S.home?(S.home.name||'Casa'):'cadastre em "Casa"'):'';
   const L_=$('#list');
   if(!S.stops.length){L_.innerHTML='<li class="empty-list"><b>Nenhuma parada ainda.</b><br>No My Maps: menu ⋮ do mapa → Exportar para KML/KMZ → marque "Exportar como KML". Depois toque em Importar arquivo aqui.</li>';}
@@ -1296,7 +1301,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='sethome'){setHomeSheet();}
   else if(a==='homegps'){toast('Pegando sua localização…');getPos().then(p=>{S.home={lat:p.lat,lng:p.lng,name:($('#homeNm')?.value.trim())||'Casa'};save();close();render();toast('Casa salva na sua posição atual');},()=>toast('Localização indisponível',4000));}
   else if(a==='pickhome'){close();pickMode='home';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa onde fica sua casa.';}
-  else if(a==='here'){S.start={type:S.start.type==='far'?'far':'gps'};invalidate();render();optimize();}
+  else if(a==='here'){S.start={type:(S.start.type==='far'||S.start.type==='near')?S.start.type:'gps'};invalidate();render();optimize();}
   else if(a==='close'){close();}
   else if(a==='setstart'){S.start={type:'stop',id};if(S.end.type==='stop'&&S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Início definido. Toque em Otimizar.');}
   else if(a==='setend'){S.end={type:'stop',id};if(S.start.type==='stop'&&S.start.id===id)S.start={type:'none'};invalidate();save();close();render();toast('Fim definido. Toque em Otimizar.');}
@@ -1319,7 +1324,7 @@ $('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.lengt
 $('#bAdd').onclick=addSheet;$('#bHome').onclick=homeSheet;$('#bMore').onclick=moreSheet;
 $('#bOpt').onclick=()=>{if(!S.stops.length){toast('Importe ou adicione paradas primeiro');return;}optimize();};
 $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
-  if(v==='gps'||v==='far'){S.start={type:v};render();if(!navigator.geolocation){toast('GPS indisponível');return;}
+  if(v==='gps'||v==='far'||v==='near'){S.start={type:v};render();if(!navigator.geolocation){toast('GPS indisponível');return;}
     toast('Pegando sua localização…');getPos().then(p=>{S.start={type:v,lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};hereAt=Date.now();save();render();drawHere();startWatch();toast('Localização ok. Toque em Otimizar.');},
       ()=>{toast('Localização bloqueada aqui. Use "Ponto tocado no mapa" ou uma parada.',5000);S.start={type:'none'};save();render();});}
   else if(v==='map'){S.start={type:'map'};pickMode='start';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa no ponto de partida.';}
