@@ -775,8 +775,8 @@ button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}
 .bar .ib.hm{background:#111110;color:var(--yel);border-color:#111110}.bar .ib.mn{font-size:22px;font-weight:600}
 @media(max-width:380px){.bar #bOpt{font-size:21px}}@media(max-width:340px){.bar{flex-wrap:wrap}}
 .sw{display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap}.leaflet-popup-content .sw{flex-wrap:nowrap}.swb{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid rgba(0,0,0,.35);cursor:pointer;padding:0}.swb.on{outline:3px solid #111110;outline-offset:2px}.swrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.swrow .swb.on{outline-color:var(--ink)}
-.rts{display:flex;gap:6px;margin-left:4px}.rt{width:38px;height:38px;border-radius:50%;border:2.5px solid #d93025;background:transparent;color:#d93025;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;padding:0}.rt.on{background:#d93025;color:#fff}.rt:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
-header .meta{font-size:13px}.rtrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rts{display:flex;gap:5px;margin-left:-2px}.rt{width:38px;height:38px;border-radius:50%;border:2.5px solid #d93025;background:transparent;color:#d93025;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;padding:0}.rt.on{background:#d93025;color:#fff}.rt:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -785,7 +785,7 @@ header .meta{font-size:13px}.rtrow{display:grid;grid-template-columns:1fr 1fr;ga
 <header>
   <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#ffe600"/><path d="M8 24c0-6 16-4 16-11a5 5 0 0 0-10 0" fill="none" stroke="#111110" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="3" fill="#111110"/><circle cx="14" cy="13" r="2.4" fill="#111110"/></svg>
   <h1>Rotas</h1>
-  <span class="rts"><button class="rt" data-a="route" data-r="1" aria-label="Rota 1">R1</button><button class="rt" data-a="route" data-r="2" aria-label="Rota 2">R2</button></span>
+  <span class="rts"><button class="rt" data-a="route" data-r="1" aria-label="Rota 1">R1</button><button class="rt" data-a="route" data-r="2" aria-label="Rota 2">R2</button><button class="rt" data-a="route" data-r="3" aria-label="Rota 3">R3</button></span>
   <div class="meta" id="meta"></div>
 </header>
 <main>
@@ -836,7 +836,7 @@ const nid=()=>'p'+(uid++).toString(36);
 const KEY2='rotas.v2';let ACT='1';let ROUTES={};
 const blank=()=>({stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,optAt:null});
 function load(){try{const t2=localStorage.getItem(KEY2);
-    if(t2){const o=JSON.parse(t2);if(o&&o.r){ROUTES=o.r;ACT=o.a==='2'?'2':'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;return;}}
+    if(t2){const o=JSON.parse(t2);if(o&&o.r){ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;return;}}
     const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.stops))S=Object.assign(S,o);}}catch(e){}
   ROUTES={'1':S};ACT='1';}
 function bundle(){ROUTES[ACT]=S;return {v:2,a:ACT,r:ROUTES,home:S.home||null,city:S.city||null};}
@@ -901,7 +901,7 @@ async function importFiles(files){let tot=0,sk=0,dup=0,bad=[];
   let m=tot+' parada'+(tot==1?'':'s')+' importada'+(tot==1?'':'s');if(sk)m+=' · '+sk+' item(ns) sem ponto ignorado(s)';if(dup)m+=' · '+dup+' repetida(s)';if(bad.length)m+=' · não li: '+bad.join(', ');
   toast(m,5000);}
 function restore(txt){try{const o=JSON.parse(txt);
-    if(o&&o.r){ROUTES=o.r;ACT=o.a==='2'?'2':'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: Rota 1 e Rota 2');return true;}
+    if(o&&o.r){ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: todas as rotas');return true;}
     if(!o||!Array.isArray(o.stops))return false;S=Object.assign(blank(),o);ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: '+S.stops.length+' paradas');return true;}catch(e){return false;}}
 
 /* ---------- distâncias ---------- */
@@ -1104,7 +1104,7 @@ function orderedStops(){const seen=new Set();const o=[];for(const id of S.order)
   for(const p of S.stops)if(!seen.has(p.id))o.push(p);return o;}
 function nextStop(){return orderedStops().find(p=>!p.done)||null;}
 function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);const nx=pend[0];
-  $('#meta').textContent=S.stops.length?(pend.length+' de '+S.stops.length+' pendentes'):'';
+  $('#meta').textContent=S.stops.length?(pend.length+' de '+S.stops.length):'';$('#meta').title=S.stops.length?(pend.length+' de '+S.stops.length+' pendentes'):'';
   document.querySelectorAll('.rt').forEach(b=>{const on=b.dataset.r===ACT;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
   const N=$('#next');
   if(S.paused&&S.home){N.className='paused';N.innerHTML='<div class="lab">Rota pausada · '+pend.length+' parada'+(pend.length==1?'':'s')+' guardada'+(pend.length==1?'':'s')+' pra depois</div><div class="nm">Indo para '+esc(S.home.name||'Casa')+'</div><div class="row">'+
@@ -1150,8 +1150,8 @@ function stopMenu(id){const p=byId(id);if(!p)return;
   '<a class="btn" href="'+gUrl(p)+'" target="_blank" rel="noopener">Abrir no Google Maps</a><a class="btn" href="'+wUrl(p)+'" target="_blank" rel="noopener">Abrir no Waze</a>'+
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
   '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div>'+
-  '<div class="rtrow"><button class="btn'+(ACT==='1'?' pri':'')+'" data-a="route" data-r="1">Rota 1</button><button class="btn'+(ACT==='2'?' pri':'')+'" data-a="route" data-r="2">Rota 2</button></div>'+
-  '<button class="btn" data-a="mvroute" data-id="'+id+'" data-r="'+(ACT==='1'?'2':'1')+'">Mover esta parada para a Rota '+(ACT==='1'?'2':'1')+'</button><button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
+  '<div class="rtrow">'+['1','2','3'].map(r=>'<button class="btn'+(ACT===r?' pri':'')+'" data-a="route" data-r="'+r+'">Rota '+r+'</button>').join('')+'</div>'+
+  ['1','2','3'].filter(r=>r!==ACT).map(r=>'<button class="btn" data-a="mvroute" data-id="'+id+'" data-r="'+r+'">Mover esta parada para a Rota '+r+'</button>').join('')+'<button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
   '<button class="btn" data-a="del" data-id="'+id+'" style="color:var(--bad)">Remover parada</button><button class="btn" data-a="close">Fechar</button></div>');}
 /* ---------- busca de endereço com sugestões ---------- */
 function sugLabel(f){const p=f.properties||{};const num=p.housenumber;
