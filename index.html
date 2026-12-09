@@ -775,6 +775,8 @@ button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}
 .bar .ib.hm{background:#111110;color:var(--yel);border-color:#111110}.bar .ib.mn{font-size:22px;font-weight:600}
 @media(max-width:380px){.bar #bOpt{font-size:21px}}@media(max-width:340px){.bar{flex-wrap:wrap}}
 .sw{display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap}.leaflet-popup-content .sw{flex-wrap:nowrap}.swb{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid rgba(0,0,0,.35);cursor:pointer;padding:0}.swb.on{outline:3px solid #111110;outline-offset:2px}.swrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.swrow .swb.on{outline-color:var(--ink)}
+.rts{display:flex;gap:6px;margin-left:4px}.rt{width:38px;height:38px;border-radius:50%;border:2.5px solid #d93025;background:transparent;color:#d93025;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;padding:0}.rt.on{background:#d93025;color:#fff}.rt:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+header .meta{font-size:13px}.rtrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -783,6 +785,7 @@ button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}
 <header>
   <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#ffe600"/><path d="M8 24c0-6 16-4 16-11a5 5 0 0 0-10 0" fill="none" stroke="#111110" stroke-width="2.6" stroke-linecap="round"/><circle cx="8" cy="24" r="3" fill="#111110"/><circle cx="14" cy="13" r="2.4" fill="#111110"/></svg>
   <h1>Rotas</h1>
+  <span class="rts"><button class="rt" data-a="route" data-r="1" aria-label="Rota 1">R1</button><button class="rt" data-a="route" data-r="2" aria-label="Rota 2">R2</button></span>
   <div class="meta" id="meta"></div>
 </header>
 <main>
@@ -830,8 +833,19 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let S={stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,optAt:null};
 let uid=Date.now();
 const nid=()=>'p'+(uid++).toString(36);
-function load(){try{const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.stops))S=Object.assign(S,o);}}catch(e){}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+const KEY2='rotas.v2';let ACT='1';let ROUTES={};
+const blank=()=>({stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,optAt:null});
+function load(){try{const t2=localStorage.getItem(KEY2);
+    if(t2){const o=JSON.parse(t2);if(o&&o.r){ROUTES=o.r;ACT=o.a==='2'?'2':'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;return;}}
+    const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.stops))S=Object.assign(S,o);}}catch(e){}
+  ROUTES={'1':S};ACT='1';}
+function bundle(){ROUTES[ACT]=S;return {v:2,a:ACT,r:ROUTES,home:S.home||null,city:S.city||null};}
+function save(){try{localStorage.setItem(KEY2,JSON.stringify(bundle()));}catch(e){}}
+function switchRoute(n){if(n===ACT)return;save();const sh={home:S.home,city:S.city};ACT=n;S=Object.assign(blank(),ROUTES[n]||{},sh);ROUTES[n]=S;
+  pickMode=null;if(map)map.closePopup();save();render(true);setTimeout(()=>ensureGeom(),300);toast('Rota '+n+(S.stops.length?' · '+S.stops.length+' paradas':' · vazia: importe ou adicione paradas'),3500);}
+function moveToRoute(id,n){if(n===ACT)return;const p=byId(id);if(!p)return;
+  S.stops=S.stops.filter(x=>x.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();
+  const t=Object.assign(blank(),ROUTES[n]||{});t.stops=[...(t.stops||[]),p];t.order=[...(t.order||[]),id];t.total=null;t.geom=null;t.legs=null;ROUTES[n]=t;save();render();toast('Parada movida para a Rota '+n);}
 let tt;function toast(m,ms=2800){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),ms);}
 
 /* ---------- geo ---------- */
@@ -886,7 +900,9 @@ async function importFiles(files){let tot=0,sk=0,dup=0,bad=[];
   save();render(true);if(tot)setTimeout(()=>enrichAll(false),2500);
   let m=tot+' parada'+(tot==1?'':'s')+' importada'+(tot==1?'':'s');if(sk)m+=' · '+sk+' item(ns) sem ponto ignorado(s)';if(dup)m+=' · '+dup+' repetida(s)';if(bad.length)m+=' · não li: '+bad.join(', ');
   toast(m,5000);}
-function restore(txt){try{const o=JSON.parse(txt);if(!o||!Array.isArray(o.stops))return false;S=Object.assign({stops:[],order:[],start:{type:'none'},end:{type:'free'}},o);save();render(true);toast('Backup restaurado: '+S.stops.length+' paradas');return true;}catch(e){return false;}}
+function restore(txt){try{const o=JSON.parse(txt);
+    if(o&&o.r){ROUTES=o.r;ACT=o.a==='2'?'2':'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: Rota 1 e Rota 2');return true;}
+    if(!o||!Array.isArray(o.stops))return false;S=Object.assign(blank(),o);ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: '+S.stops.length+' paradas');return true;}catch(e){return false;}}
 
 /* ---------- distâncias ---------- */
 const ROUTERS=['https://router.project-osrm.org','https://routing.openstreetmap.de/routed-car'];
@@ -1083,6 +1099,7 @@ function orderedStops(){const seen=new Set();const o=[];for(const id of S.order)
 function nextStop(){return orderedStops().find(p=>!p.done)||null;}
 function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);const nx=pend[0];
   $('#meta').textContent=S.stops.length?(pend.length+' de '+S.stops.length+' pendentes'):'';
+  document.querySelectorAll('.rt').forEach(b=>{const on=b.dataset.r===ACT;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on);});
   const N=$('#next');
   if(S.paused&&S.home){N.className='paused';N.innerHTML='<div class="lab">Rota pausada · '+pend.length+' parada'+(pend.length==1?'':'s')+' guardada'+(pend.length==1?'':'s')+' pra depois</div><div class="nm">Indo para '+esc(S.home.name||'Casa')+'</div><div class="row">'+
     '<a class="btn" href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a><button class="btn alt" data-a="resume">Retomar rota</button></div>';}
@@ -1126,7 +1143,9 @@ function stopMenu(id){const p=byId(id);if(!p)return;
   sheet('<h2>'+esc(addrLine(p))+'</h2><p>'+(addrSub(p)?esc(addrSub(p))+'<br>':'')+'No mapa: '+esc(p.name)+' · '+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'</p><div class="list">'+
   '<a class="btn" href="'+gUrl(p)+'" target="_blank" rel="noopener">Abrir no Google Maps</a><a class="btn" href="'+wUrl(p)+'" target="_blank" rel="noopener">Abrir no Waze</a>'+
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
-  '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div><button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
+  '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div>'+
+  '<div class="rtrow"><button class="btn'+(ACT==='1'?' pri':'')+'" data-a="route" data-r="1">Rota 1</button><button class="btn'+(ACT==='2'?' pri':'')+'" data-a="route" data-r="2">Rota 2</button></div>'+
+  '<button class="btn" data-a="mvroute" data-id="'+id+'" data-r="'+(ACT==='1'?'2':'1')+'">Mover esta parada para a Rota '+(ACT==='1'?'2':'1')+'</button><button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
   '<button class="btn" data-a="del" data-id="'+id+'" style="color:var(--bad)">Remover parada</button><button class="btn" data-a="close">Fechar</button></div>');}
 /* ---------- busca de endereço com sugestões ---------- */
 function sugLabel(f){const p=f.properties||{};const num=p.housenumber;
@@ -1245,7 +1264,7 @@ function setHomeSheet(){const h=S.home;
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
   '<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button>'+
-  '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar todas as paradas</button><button class="btn" data-a="close">Fechar</button></div>'+
+  '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar as paradas desta rota</button><button class="btn" data-a="close">Fechar</button></div>'+
   '<p style="margin-top:14px">Os dados ficam só neste navegador. Faça backup antes de trocar de aparelho ou de endereço.</p>');}
 
 /* ---------- ações ---------- */
@@ -1253,6 +1272,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='route'){close();switchRoute(b.dataset.r);}
+  else if(a==='mvroute'){close();moveToRoute(id,b.dataset.r);}
   else if(a==='col'){setColor(id,b.dataset.col);render();stopMenu(id);}
   else if(a==='editaddr'){const p=byId(id);const ad=p.addr||{line:p.name,sub:''};
     sheet('<h2>Endereço completo</h2><p>Digite e escolha na lista (as sugestões começam perto deste pin), ou escreva à mão. O nome curto do mapa continua o mesmo.</p><form id="fEa"><input type="text" id="eaL" value="'+esc(ad.line)+'" placeholder="Ex.: Praça Barão de Japurá, 280" autocomplete="off"><div class="sug" id="eaSug"></div><div class="pickd" id="eaPick"></div><input type="text" id="eaS" style="margin-top:8px" value="'+esc(ad.sub)+'" placeholder="Bairro · Cidade · CEP" autocomplete="off">'+
@@ -1285,11 +1306,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='del'){S.stops=S.stops.filter(p=>p.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Parada removida');}
   else if(a==='pickadd'){close();pickMode='add';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa onde fica a nova parada.';}
   else if(a==='reset'){S.stops.forEach(p=>p.done=false);save();close();render();toast('Todas desmarcadas');}
-  else if(a==='clear'){sheet('<h2>Apagar todas as paradas?</h2><p>Isso não pode ser desfeito. Faça um backup antes se quiser guardar.</p><div class="row"><button class="btn" data-a="clearok" style="color:var(--bad);border-color:var(--bad)">Apagar tudo</button><button class="btn" data-a="close">Cancelar</button></div>');}
-  else if(a==='clearok'){S={stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,home:S.home};save();close();render();}
-  else if(a==='copybk'){try{await navigator.clipboard.writeText(JSON.stringify(S));toast('Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).',4500);}
+  else if(a==='clear'){sheet('<h2>Apagar as paradas desta rota?</h2><p>Isso não pode ser desfeito. Faça um backup antes se quiser guardar.</p><div class="row"><button class="btn" data-a="clearok" style="color:var(--bad);border-color:var(--bad)">Apagar tudo</button><button class="btn" data-a="close">Cancelar</button></div>');}
+  else if(a==='clearok'){S=Object.assign(blank(),{home:S.home,city:S.city});ROUTES[ACT]=S;save();close();render();}
+  else if(a==='copybk'){try{await navigator.clipboard.writeText(JSON.stringify(bundle()));toast('Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).',4500);}
     catch(err){sheet('<h2>Copie o texto abaixo</h2><textarea rows="8" readonly>'+esc(JSON.stringify(S))+'</textarea><div class="row"><button class="btn" data-a="close">Fechar</button></div>');$('#sheetBody textarea').select();}}
-  else if(a==='dlbk'){try{const u=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download='rotas-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Se o download não começar, use "Copiar backup".',4000);}catch(err){toast('Download bloqueado aqui. Use "Copiar backup".');}}
+  else if(a==='dlbk'){try{const u=URL.createObjectURL(new Blob([JSON.stringify(bundle())],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download='rotas-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Se o download não começar, use "Copiar backup".',4000);}catch(err){toast('Download bloqueado aqui. Use "Copiar backup".');}}
   else if(a==='pastebk'){sheet('<h2>Colar backup</h2><p>Cole o texto do backup. Ele substitui as paradas atuais.</p><form id="fBk"><textarea id="bk" rows="7"></textarea><div class="row"><button class="btn pri" type="submit">Restaurar</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     $('#fBk').addEventListener('submit',ev=>{ev.preventDefault();if(restore($('#bk').value))close();else toast('Esse texto não é um backup válido');});}
 });
