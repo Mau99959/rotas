@@ -801,7 +801,7 @@ header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:gr
       <button class="ib bb" id="bImport" aria-label="Importar arquivo" title="Importar arquivo"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14.5v4.5h16v-4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="ib bb hm" id="bHome" aria-label="Casa" title="Casa"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 11.5L12 4l9 7.5M5.5 10v9.5h5v-5.5h3v5.5h5V10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="ib bb mn" id="bMore" aria-label="Mais opções" title="Mais">☰</button>
-      <input type="file" id="file" accept=".kml,.gpx,.csv,.txt,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,text/csv,application/json" multiple hidden>
+      <input type="file" id="file" accept=".kml,.kmz,.gpx,.csv,.txt,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/zip,application/gpx+xml,text/csv,application/json" multiple hidden>
     </div>
     <div class="ends">
       <div><label for="selStart">Início</label>
@@ -891,9 +891,19 @@ function addPts(pts){let n=0,dup=0;const seen=new Set(S.stops.map(p=>p.lat.toFix
   invalidate();return {n,dup};}
 function invalidate(){S.total=null;S.geom=null;S.metric=null;S.legs=null;}
 
+async function kmzToKml(file){const buf=new Uint8Array(await file.arrayBuffer());const dv=new DataView(buf.buffer);
+  let eocd=-1;for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+  if(eocd<0)return null;const cnt=dv.getUint16(eocd+10,true);let off=dv.getUint32(eocd+16,true);const dec=new TextDecoder();let pick=null;
+  for(let k=0;k<cnt;k++){if(dv.getUint32(off,true)!==0x02014b50)break;const method=dv.getUint16(off+10,true),csize=dv.getUint32(off+20,true),nlen=dv.getUint16(off+28,true),xlen=dv.getUint16(off+30,true),clen=dv.getUint16(off+32,true),loc=dv.getUint32(off+42,true);
+    const nm=dec.decode(buf.subarray(off+46,off+46+nlen));if(/\.kml$/i.test(nm)&&(!pick||/(^|\/)doc\.kml$/i.test(nm)))pick={method,csize,loc};off+=46+nlen+xlen+clen;}
+  if(!pick)return null;const ln=dv.getUint16(pick.loc+26,true),lx=dv.getUint16(pick.loc+28,true);const data=buf.subarray(pick.loc+30+ln+lx,pick.loc+30+ln+lx+pick.csize);
+  if(pick.method===0)return dec.decode(data);if(pick.method!==8||typeof DecompressionStream==='undefined')throw new Error('zip');
+  const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();return dec.decode(out);}
 async function importFiles(files){let tot=0,sk=0,dup=0,bad=[];
-  for(const f of files){const name=f.name.toLowerCase();let txt;try{txt=await f.text();}catch(e){bad.push(f.name);continue;}
-    if(name.endsWith('.kmz')){bad.push(f.name+' (KMZ: exporte como KML)');continue;}
+  for(const f of files){const name=f.name.toLowerCase();let txt;
+    try{const head=new Uint8Array(await f.slice(0,4).arrayBuffer());
+      if(name.endsWith('.kmz')||(head[0]===0x50&&head[1]===0x4B&&head[2]===3&&head[3]===4)){txt=await kmzToKml(f);if(!txt){bad.push(f.name+' (KMZ sem KML dentro)');continue;}}
+      else txt=await f.text();}catch(e){bad.push(f.name+(name.endsWith('.kmz')?' (não consegui abrir o KMZ neste navegador)':''));continue;}
     if(name.endsWith('.json')){if(restore(txt))continue;bad.push(f.name);continue;}
     let r;if(name.endsWith('.gpx')||/<gpx[\s>]/i.test(txt))r=parseGPX(txt);else if(name.endsWith('.kml')||/<kml[\s>]/i.test(txt))r=parseKML(txt);else r=parseCSV(txt);
     const a=addPts(r.pts);tot+=a.n;sk+=r.skipped;dup+=a.dup;}
