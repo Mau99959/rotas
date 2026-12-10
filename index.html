@@ -839,6 +839,7 @@ function load(){try{const t2=localStorage.getItem(KEY2);
     if(t2){const o=JSON.parse(t2);if(o&&o.r){ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;return;}}
     const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.stops))S=Object.assign(S,o);}}catch(e){}
   ROUTES={'1':S};ACT='1';}
+function routesOnly(){const b=bundle();const r={};for(const k in b.r){const o=Object.assign({},b.r[k]);delete o.home;delete o.city;r[k]=o;}return {v:2,a:b.a,r,home:null,city:null,routesOnly:true};}
 function bundle(){ROUTES[ACT]=S;return {v:2,a:ACT,r:ROUTES,home:S.home||null,city:S.city||null};}
 function save(){try{localStorage.setItem(KEY2,JSON.stringify(bundle()));}catch(e){}}
 function switchRoute(n){if(n===ACT)return;save();const sh={home:S.home,city:S.city};ACT=n;S=Object.assign(blank(),ROUTES[n]||{},sh);if(!S.stops.length){S.start={type:'gps'};S.end={type:'far'};}ROUTES[n]=S;
@@ -899,19 +900,21 @@ async function kmzToKml(file){const buf=new Uint8Array(await file.arrayBuffer())
   if(!pick)return null;const ln=dv.getUint16(pick.loc+26,true),lx=dv.getUint16(pick.loc+28,true);const data=buf.subarray(pick.loc+30+ln+lx,pick.loc+30+ln+lx+pick.csize);
   if(pick.method===0)return dec.decode(data);if(pick.method!==8||typeof DecompressionStream==='undefined')throw new Error('zip');
   const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();return dec.decode(out);}
-async function importFiles(files){let tot=0,sk=0,dup=0,bad=[];
+async function importFiles(files){let restored=0,tot=0,sk=0,dup=0,bad=[];
   for(const f of files){const name=f.name.toLowerCase();let txt;
     try{const head=new Uint8Array(await f.slice(0,4).arrayBuffer());
       if(name.endsWith('.kmz')||(head[0]===0x50&&head[1]===0x4B&&head[2]===3&&head[3]===4)){txt=await kmzToKml(f);if(!txt){bad.push(f.name+' (KMZ sem KML dentro)');continue;}}
       else txt=await f.text();}catch(e){bad.push(f.name+(name.endsWith('.kmz')?' (não consegui abrir o KMZ neste navegador)':''));continue;}
-    if(name.endsWith('.json')){if(restore(txt))continue;bad.push(f.name);continue;}
+    if(name.endsWith('.json')){if(restore(txt)){restored++;continue;}bad.push(f.name);continue;}
     let r;if(name.endsWith('.gpx')||/<gpx[\s>]/i.test(txt))r=parseGPX(txt);else if(name.endsWith('.kml')||/<kml[\s>]/i.test(txt))r=parseKML(txt);else r=parseCSV(txt);
     const a=addPts(r.pts);tot+=a.n;sk+=r.skipped;dup+=a.dup;}
   save();render(true);if(tot)setTimeout(()=>enrichAll(false),2500);
+  if(restored&&!tot&&!bad.length)return;
   let m=tot+' parada'+(tot==1?'':'s')+' importada'+(tot==1?'':'s');if(sk)m+=' · '+sk+' item(ns) sem ponto ignorado(s)';if(dup)m+=' · '+dup+' repetida(s)';if(bad.length)m+=' · não li: '+bad.join(', ');
   toast(m,5000);}
 function restore(txt){try{const o=JSON.parse(txt);
-    if(o&&o.r){ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: todas as rotas');return true;}
+    if(o&&o.r){const kH=S.home,kC=S.city;ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||kH||S.home;S.city=o.city||kC||S.city;ROUTES[ACT]=S;save();render(true);
+      toast(o.routesOnly?'Rotas recebidas (sua casa foi mantida)':'Backup restaurado: todas as rotas',4000);return true;}
     if(!o||!Array.isArray(o.stops))return false;S=Object.assign(blank(),o);ROUTES[ACT]=S;save();render(true);toast('Backup restaurado: '+S.stops.length+' paradas');return true;}catch(e){return false;}}
 
 /* ---------- distâncias ---------- */
@@ -1279,7 +1282,7 @@ function setHomeSheet(){const h=S.home;
     S.home={lat:r.lat,lng:r.lng,name:nm,addr:r.l1||'',sub:r.l2||''};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
-  '<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button>'+
+  '<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
   '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar as paradas desta rota</button><button class="btn" data-a="close">Fechar</button></div>'+
   '<p style="margin-top:14px">Os dados ficam só neste navegador. Faça backup antes de trocar de aparelho ou de endereço.</p>');}
 
@@ -1324,9 +1327,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='reset'){S.stops.forEach(p=>p.done=false);save();close();render();toast('Todas desmarcadas');}
   else if(a==='clear'){sheet('<h2>Apagar as paradas desta rota?</h2><p>Isso não pode ser desfeito. Faça um backup antes se quiser guardar.</p><div class="row"><button class="btn" data-a="clearok" style="color:var(--bad);border-color:var(--bad)">Apagar tudo</button><button class="btn" data-a="close">Cancelar</button></div>');}
   else if(a==='clearok'){S=Object.assign(blank(),{home:S.home,city:S.city});ROUTES[ACT]=S;save();close();render();}
-  else if(a==='copybk'){try{await navigator.clipboard.writeText(JSON.stringify(bundle()));toast('Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).',4500);}
-    catch(err){sheet('<h2>Copie o texto abaixo</h2><textarea rows="8" readonly>'+esc(JSON.stringify(S))+'</textarea><div class="row"><button class="btn" data-a="close">Fechar</button></div>');$('#sheetBody textarea').select();}}
-  else if(a==='dlbk'){try{const u=URL.createObjectURL(new Blob([JSON.stringify(bundle())],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download='rotas-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Se o download não começar, use "Copiar backup".',4000);}catch(err){toast('Download bloqueado aqui. Use "Copiar backup".');}}
+  else if(a==='copybk'||a==='copyrt'){const obj=a==='copyrt'?routesOnly():bundle();const msg=a==='copyrt'?'Rotas copiadas (sem a casa). Cole numa conversa e mande pra pessoa.':'Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).';
+    try{await navigator.clipboard.writeText(JSON.stringify(obj));toast(msg,4500);}
+    catch(err){sheet('<h2>Copie o texto abaixo</h2><textarea rows="8" readonly>'+esc(JSON.stringify(obj))+'</textarea><div class="row"><button class="btn" data-a="close">Fechar</button></div>');$('#sheetBody textarea').select();}}
+  else if(a==='dlbk'||a==='dlrt'){try{const obj=a==='dlrt'?routesOnly():bundle();const u=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));const l=document.createElement('a');l.href=u;l.download=(a==='dlrt'?'rotas-sem-casa-':'rotas-backup-')+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Se o download não começar, use "Copiar backup".',4000);}catch(err){toast('Download bloqueado aqui. Use "Copiar backup".');}}
   else if(a==='pastebk'){sheet('<h2>Colar backup</h2><p>Cole o texto do backup. Ele substitui as paradas atuais.</p><form id="fBk"><textarea id="bk" rows="7"></textarea><div class="row"><button class="btn pri" type="submit">Restaurar</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     $('#fBk').addEventListener('submit',ev=>{ev.preventDefault();if(restore($('#bk').value))close();else toast('Esse texto não é um backup válido');});}
 });
