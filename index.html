@@ -830,18 +830,18 @@ header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:gr
 const KEY='rotas.v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,optAt:null};
+let S={stops:[],order:[],start:{type:'gps'},end:{type:'far'},metric:null,total:null,geom:null,optAt:null};
 let uid=Date.now();
 const nid=()=>'p'+(uid++).toString(36);
 const KEY2='rotas.v2';let ACT='1';let ROUTES={};
-const blank=()=>({stops:[],order:[],start:{type:'none'},end:{type:'free'},metric:null,total:null,geom:null,optAt:null});
+const blank=()=>({stops:[],order:[],start:{type:'gps'},end:{type:'far'},metric:null,total:null,geom:null,optAt:null});
 function load(){try{const t2=localStorage.getItem(KEY2);
     if(t2){const o=JSON.parse(t2);if(o&&o.r){ROUTES=o.r;ACT=['1','2','3'].includes(o.a)?o.a:'1';S=Object.assign(blank(),ROUTES[ACT]||{});S.home=o.home||S.home;S.city=o.city||S.city;ROUTES[ACT]=S;return;}}
     const t=localStorage.getItem(KEY);if(t){const o=JSON.parse(t);if(o&&Array.isArray(o.stops))S=Object.assign(S,o);}}catch(e){}
   ROUTES={'1':S};ACT='1';}
 function bundle(){ROUTES[ACT]=S;return {v:2,a:ACT,r:ROUTES,home:S.home||null,city:S.city||null};}
 function save(){try{localStorage.setItem(KEY2,JSON.stringify(bundle()));}catch(e){}}
-function switchRoute(n){if(n===ACT)return;save();const sh={home:S.home,city:S.city};ACT=n;S=Object.assign(blank(),ROUTES[n]||{},sh);ROUTES[n]=S;
+function switchRoute(n){if(n===ACT)return;save();const sh={home:S.home,city:S.city};ACT=n;S=Object.assign(blank(),ROUTES[n]||{},sh);if(!S.stops.length){S.start={type:'gps'};S.end={type:'far'};}ROUTES[n]=S;
   pickMode=null;if(map)map.closePopup();save();render(true);setTimeout(()=>ensureGeom(),300);toast('Rota '+n+(S.stops.length?' · '+S.stops.length+' paradas':' · vazia: importe ou adicione paradas'),3500);}
 function moveToRoute(id,n){if(n===ACT)return;const p=byId(id);if(!p)return;
   S.stops=S.stops.filter(x=>x.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();
