@@ -781,6 +781,7 @@ header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:gr
 .popbtns{display:flex;align-items:center;gap:8px}.popedit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.popedit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
 .poprow{display:flex;align-items:center;justify-content:space-between;gap:10px}.popdone{border:2px solid #2e9e44;background:#2e9e44;color:#fff;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;padding:9px 12px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:38px}.popdone.inc{background:#fff;color:#1a73e8;border-color:#1a73e8}
 .lcol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;align-self:center}.ledit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.ledit svg{width:36px;height:36px}.ledit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
+#next .startrow{align-items:center;flex-wrap:nowrap;gap:6px}#next .startrow .btn{padding:0 10px;font-size:14px;gap:6px}#next .startrow .ou{font-weight:800;font-size:15px}#next .startrow svg,#next .startrow img{flex:none}#next .startrow .btn{flex:0 1 auto;white-space:nowrap}@media(max-width:370px){#next .startrow{flex-wrap:wrap}}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
@@ -1072,6 +1073,7 @@ function focusStop(id){const el=document.getElementById('st-'+id);if(!el)return;
 const RECALC_SVG='<svg viewBox="0 0 100 100" width="34" height="34" aria-hidden="true"><path d="M22 78 C22 66 30 60 41 61 C49 62 51 56 50 48 C49 42 39 39 39 32 C39 25 53 25 54 33 C55 39 57 41 61 40 C66 39 65 32 66 28 C67 23 71 22 78 22" fill="none" stroke="#1f4f86" stroke-width="4" stroke-linecap="round"/><path d="M52 50 L59 50 C66 51 70 55 67 61 C64 66 59 69 62 74 C64 77 69 78 78 78" fill="none" stroke="#2aa596" stroke-width="4" stroke-linecap="round" stroke-dasharray="7.2 5.6"/><circle cx="22" cy="78" r="6" fill="#1f4f86"/><circle cx="78" cy="22" r="6" fill="#1f4f86"/><circle cx="78" cy="78" r="6" fill="#2aa596"/></svg>';
 const DOTS='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5" cy="12" r="2.2" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><circle cx="19" cy="12" r="2.2" fill="currentColor"/></svg>';
 const PEN='<svg viewBox="0 0 48 48" width="38" height="38" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#4a89dc"/><path d="M15 33.5l1-6.5 13.5-13.5a2.1 2.1 0 0 1 3 0l2.5 2.5a2.1 2.1 0 0 1 0 3L21.5 32.5 15 33.5zM26.5 16.5l5 5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const UPICON='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14.5v4.5h16v-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CHECK='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /* ---------- endereço completo (bairro, CEP) a partir das coordenadas ---------- */
 const ABR={sta:'santa',sto:'santo',eng:'engenheiro',emb:'embaixador',pc:'praca',tv:'travessa',av:'avenida',aug:'augusto',dr:'doutor',prof:'professor',cel:'coronel',gal:'general',pres:'presidente',vig:'vigario',cap:'capitao',mal:'marechal',alm:'almirante',com:'comendador',des:'desembargador',min:'ministro',sen:'senador',dep:'deputado',ver:'vereador'};
@@ -1081,11 +1083,20 @@ function nameToks(n){let t=String(n||'').replace(/\d+[A-Za-z]?\s*$/,'').replace(
 function matchScore(user,street){const st=norm(street).replace(/[.,'’\-]/g,' ').split(/\s+/).filter(Boolean);if(!user.length)return 0;
   let k=0;for(const u of user)if(st.some(w=>w.startsWith(u)||(u.length>=4&&u.startsWith(w)&&w.length>=3)))k++;return k/user.length;}
 const numOf=n=>{const m=/(\d+[A-Za-z]?)\s*$/.exec(String(n||''));return m?m[1]:'';};
+async function forwardMatch(p,ut){const d=0.012;const bb=[p.lng-d,p.lat-d,p.lng+d,p.lat+d].map(v=>v.toFixed(5)).join(',');
+  let best=null;
+  try{const j=await osrmFetch('https://photon.komoot.io/api/?limit=10&lat='+p.lat.toFixed(5)+'&lon='+p.lng.toFixed(5)+'&bbox='+bb+'&q='+encodeURIComponent(ut.join(' ')),8000);
+    for(const f of (j&&j.features)||[]){const pr=f.properties||{};const street=pr.street||pr.name||'';if(!street)continue;const sc=matchScore(ut,street);if(sc<0.6)continue;
+      const dd=hav(p,{lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]});if(dd>0.8)continue;
+      if(!best||sc>best.sc||(sc===best.sc&&dd<best.dd))best={pr,street,sc,dd};}}catch(e){}
+  if(!best){try{const vs=await viacep(ut.join(' '));const v=vs.find(x=>matchScore(ut,x.st)>=0.6);if(v)best={pr:{city:v.city,district:v.bairro,postcode:(v.l2.match(/\d{5}-\d{3}/)||[''])[0]},street:v.st,sc:matchScore(ut,v.st),dd:0};}catch(e){}}
+  return best;}
 async function enrichStop(p){
   const j=await osrmFetch('https://photon.komoot.io/reverse?limit=10&radius=0.25&lat='+p.lat.toFixed(6)+'&lon='+p.lng.toFixed(6),8000);
   const feats=(j&&j.features)||[];const ut=nameToks(p.name);let best=null,bs=-1;
   for(const f of feats){const pr=f.properties||{};const street=pr.street||(pr.type==='street'?pr.name:'');if(!street)continue;
     const sc=matchScore(ut,street);if(sc>bs){bs=sc;best={pr,street};}}
+  if((!best||bs<0.5)&&ut.length){const f=await forwardMatch(p,ut);if(f&&f.sc>bs){best=f;bs=f.sc;}}
   if(!best)return false;
   const pr=best.pr;let pc=pr.postcode||'',dist=pr.district||pr.locality||'';
   if(!pc||!dist){const other=feats.map(f=>f.properties||{}).find(q=>(q.street||q.name)===best.street&&q.postcode);if(other){pc=pc||other.postcode;dist=dist||other.district||other.locality||'';}}
@@ -1097,7 +1108,7 @@ async function enrichStop(p){
            :{line:p.name,sub:[dist,pr.city||pr.county].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' · '),ok:false,auto:true};
   return true;}
 let enrichBusy=false;
-async function enrichAll(force){if(enrichBusy)return;const todo=S.stops.filter(p=>force?(!p.addr||p.addr.auto):!p.addr);if(!todo.length){if(force)toast('Todos os endereços já estão completos');return;}
+async function enrichAll(force){if(enrichBusy)return;const todo=S.stops.filter(p=>force?(!p.addr||p.addr.auto):(!p.addr||(p.addr.auto&&!p.addr.ok&&!p.addr.retried)));todo.forEach(p=>{if(p.addr&&!p.addr.ok)p.addr.retried=true;});if(!todo.length){if(force)toast('Todos os endereços já estão completos');return;}
   enrichBusy=true;let done=0,fail=0;
   try{for(const p of todo){try{if(await enrichStop(p))done++;else fail++;}catch(e){fail++;if(!done&&fail>=3)break;}
       if((done+fail)%5===0){save();render();toast('Completando endereços… '+(done+fail)+' de '+todo.length,3000);}
@@ -1130,7 +1141,7 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
   const N=$('#next');
   if(S.paused&&S.home){N.className='paused';N.innerHTML='<div class="lab">Rota pausada · '+pend.length+' parada'+(pend.length==1?'':'s')+' guardada'+(pend.length==1?'':'s')+' pra depois</div><div class="nm">Indo para '+esc(S.home.name||'Casa')+'</div><div class="row">'+
     '<a class="btn" href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a><a class="btn" href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a><button class="btn alt" data-a="resume">Retomar rota</button></div>';}
-  else if(!S.stops.length){N.className='empty';N.innerHTML='<div class="lab">Comece aqui</div><div class="nm">Importe o KML do My Maps (ou GPX/CSV)</div><div class="row"><button class="btn" data-a="import">Importar arquivo</button></div>';}
+  else if(!S.stops.length){N.className='empty';N.innerHTML='<div class="lab">Comece aqui</div><div class="nm">Importe o mapa (KML, KMZ, GPX ou CSV) ou adicione endereços</div><div class="row startrow"><button class="btn" data-a="import">'+UPICON+'Importar arquivo</button><span class="ou">ou</span><button class="btn" data-a="addstop"><img src="'+document.querySelector('#bAdd img').src+'" alt="" width="22" height="22">Adicionar endereço</button></div>';}
   else if(!nx){N.className='empty';N.innerHTML='<div class="lab">Rota concluída</div><div class="nm">Todas as '+S.stops.length+' paradas foram feitas</div><div class="row"><button class="btn alt" data-a="reset">Desmarcar todas</button></div>';}
   else{const i=ord.indexOf(nx);const after=pend.slice(0,10);N.className='';
     N.innerHTML='<div class="lab">Próxima parada · '+(i+1)+' de '+ord.length+'</div><div class="nm">'+esc(addrLine(nx))+'</div>'+(addrSub(nx)?'<div class="nxsub">'+esc(addrSub(nx))+'</div>':'')+'<div class="row nxb">'+
@@ -1299,6 +1310,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='addstop'){addSheet();}
   else if(a==='route'){close();switchRoute(b.dataset.r);}
   else if(a==='mvroute'){close();moveToRoute(id,b.dataset.r);}
   else if(a==='col'){setColor(id,b.dataset.col);render();stopMenu(id);}
