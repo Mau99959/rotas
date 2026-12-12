@@ -1149,7 +1149,7 @@ function render(fit){const ord=orderedStops();const pend=ord.filter(p=>!p.done);
     L_.innerHTML=ord.map((p,i)=>{let leg='';if(!p.done&&prev){const lg=S.legs&&S.legs[p.id];const from=prev.id||'start';leg=(lg&&lg.from===from)?km(lg.d)+' da anterior, pelas ruas':km(hav(prev,p))+' da anterior, em linha reta';}if(!p.done)prev=p;
       const tags=[S.start.type==='stop'&&S.start.id===p.id?'início':'',en&&en.id===p.id?'fim':'',leg||'',p.done?'feita':''].filter(Boolean).join(' · ');
       return '<li id="st-'+p.id+'" class="st'+(p.done?' done':'')+(nx&&nx.id===p.id?' cur':'')+'"><button type="button" class="num'+((S.start.type==='stop'&&S.start.id===p.id)?' s':'')+'" data-a="locate" data-id="'+p.id+'" aria-label="Mostrar no mapa"'+numStyle(p)+'>'+(i+1)+'</button>'+
-        '<div>'+(nx&&nx.id===p.id?'<span class="tag">PRÓXIMA</span>':'')+'<div class="nm">'+esc(addrLine(p))+'</div>'+(addrSub(p)?'<div class="ad">'+esc(addrSub(p))+'</div>':'')+(p.addr&&!p.addr.ok?'<div class="ad warn">rua não confirmada: use + → Editar endereço completo</div>':'')+'<div class="sub">'+esc(tags)+'</div></div>'+
+        '<div>'+(nx&&nx.id===p.id?'<span class="tag">PRÓXIMA</span>':'')+'<div class="nm">'+esc(addrLine(p))+'</div>'+(addrSub(p)?'<div class="ad">'+esc(addrSub(p))+'</div>':'')+(p.addr&&!p.addr.ok?'<div class="ad warn">rua não confirmada: toque em ⋯ → Editar endereço completo</div>':'')+'<div class="sub">'+esc(tags)+'</div></div>'+
         '<div class="acts"><button class="ib ok'+(p.done?' on':'')+'" data-a="done" data-id="'+p.id+'" aria-label="'+(p.done?'Desmarcar parada':'Marcar como feita')+'" aria-pressed="'+p.done+'">'+CHECK+'</button>'+
         '<a class="ib wz" href="'+wUrl(p)+'" target="_blank" rel="noopener" aria-label="Abrir no Waze">W</a><a class="ib gm" href="'+gUrl(p)+'" target="_blank" rel="noopener" aria-label="Abrir no Google Maps">G</a>'+
         '<button class="ib dots" data-a="menu" data-id="'+p.id+'" aria-label="Opções desta parada">'+DOTS+'</button></div></li>';}).join('');}
@@ -1249,7 +1249,7 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
       $('#noNum').onclick=()=>{box.ctx=null;finalize(r);};inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length);}catch(e){}return;}
     finalize(r);};
   const finalize=r=>{box.chosen=r;sug.innerHTML='';if(opt.onPick)opt.onPick(r);
-    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, use Opções → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+(r.lat!=null&&!r.cep?r.lat+','+r.lng:encodeURIComponent(r.l1+', '+(r.l2||'')))+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
+    pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, toque em ⋯ na parada → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+(r.lat!=null&&!r.cep?r.lat+','+r.lng:encodeURIComponent(r.l1+', '+(r.l2||'')))+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
     if(map&&r.lat!=null)map.setView([r.lat,r.lng],17);};
   sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
   box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
@@ -1346,11 +1346,11 @@ $('#selStart').onchange=e=>{const v=e.target.value;invalidate();
     toast('Pegando sua localização…');getPos().then(p=>{S.start={type:v,lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};hereAt=Date.now();save();render();drawHere();startWatch();toast('Localização ok. Toque em Otimizar.');},
       ()=>{toast('Localização bloqueada aqui. Use "Ponto tocado no mapa" ou uma parada.',5000);S.start={type:'none'};save();render();});}
   else if(v==='map'){S.start={type:'map'};pickMode='start';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa no ponto de partida.';}
-  else if(v==='stop'){S.start={type:'stop',id:null};toast('Abra "Opções" na parada e escolha "Começar a rota aqui"',4500);}
+  else if(v==='stop'){S.start={type:'stop',id:null};toast('Toque em ⋯ na parada e escolha "Começar a rota aqui"',4500);}
   else S.start={type:'none'};
   if(S.end.type==='return'&&v==='none')toast('"Voltar ao início" precisa de um início definido',4000);
   save();render();};
-$('#selEnd').onchange=e=>{const v=e.target.value;invalidate();S.end=v==='stop'?{type:'stop',id:null}:{type:v};if(v==='stop')toast('Abra "Opções" na parada e escolha "Terminar a rota aqui"',4500);
+$('#selEnd').onchange=e=>{const v=e.target.value;invalidate();S.end=v==='stop'?{type:'stop',id:null}:{type:v};if(v==='stop')toast('Toque em ⋯ na parada e escolha "Terminar a rota aqui"',4500);
   if(v==='far')toast(startPoint()?'A rota vai terminar na parada mais longe do início. Toque em Otimizar.':'Defina um Início (GPS, mapa ou parada) para achar o ponto mais distante',4500);save();render();};
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>{e.preventDefault();const f=[...(e.dataTransfer?.files||[])];if(f.length)importFiles(f);});
