@@ -770,10 +770,10 @@ button.num{font:inherit;font-weight:800;font-size:16px;cursor:pointer;padding:0}
 #next{padding:8px max(4vw,14px) 10px}#next .nm{font-size:20px;margin:1px 0 2px}#next .nxsub{margin:0 0 8px;font-size:13px}
 #next .nxb{gap:6px;flex-wrap:nowrap}#next .nxb .ib{width:44px;height:44px;border-color:#111110}#next .ib.ok{background:#fff;color:#2e9e44;border-color:#2e9e44}
 #next .ib.g10{width:auto;padding:0 9px;font-size:15px;white-space:nowrap}#next .ib.rc{background:#fff}#next .ib.rc img{width:30px;height:30px}#next .ib:not(.ok):not(.wz):not(.gm):not(.rc){background:#111110;color:#fff}
-@media(max-width:360px){#next .nxb{flex-wrap:wrap}}
+
 .bar{flex-wrap:nowrap;gap:4px;align-items:center}.bar #bOpt{flex:1 1 auto;white-space:nowrap;font-size:25px;padding:0 6px;min-height:48px;letter-spacing:-.01em}.bar .ib.bb{width:42px;height:48px}.bar .ib.bb img{width:30px;height:30px}
 .bar .ib.hm{background:#111110;color:var(--yel);border-color:#111110}.bar .ib.mn{font-size:22px;font-weight:600}
-@media(max-width:380px){.bar #bOpt{font-size:21px}}@media(max-width:340px){.bar{flex-wrap:wrap}}
+@media(max-width:380px){.bar #bOpt{font-size:21px}}
 .sw{display:flex;gap:6px;margin:6px 0 8px;flex-wrap:wrap}.leaflet-popup-content .sw{flex-wrap:nowrap}.swb{width:30px;height:30px;flex:none;border-radius:50%;border:2px solid rgba(0,0,0,.35);cursor:pointer;padding:0}.swb.on{outline:3px solid #111110;outline-offset:2px}.swrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.swrow .swb.on{outline-color:var(--ink)}
 .rts{display:flex;gap:5px;margin-left:-2px}.rt{width:38px;height:38px;border-radius:50%;border:2.5px solid #d93025;background:transparent;color:#d93025;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;cursor:pointer;padding:0}.rt.on{background:#d93025;color:#fff}.rt:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
 header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -781,7 +781,19 @@ header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:gr
 .popbtns{display:flex;align-items:center;gap:8px}.popedit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.popedit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
 .poprow{display:flex;align-items:center;justify-content:space-between;gap:10px}.popdone{border:2px solid #2e9e44;background:#2e9e44;color:#fff;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;padding:9px 12px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:38px}.popdone.inc{background:#fff;color:#1a73e8;border-color:#1a73e8}
 .lcol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;align-self:center}.ledit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.ledit svg{width:36px;height:36px}.ledit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
-#next .startrow{align-items:center;flex-wrap:nowrap;gap:6px}#next .startrow .btn{padding:0 10px;font-size:14px;gap:6px}#next .startrow .ou{font-weight:800;font-size:15px}#next .startrow svg,#next .startrow img{flex:none}#next .startrow .btn{flex:0 1 auto;white-space:nowrap}@media(max-width:370px){#next .startrow{flex-wrap:wrap}}
+#next .startrow{align-items:center;flex-wrap:nowrap;gap:6px}#next .startrow .btn{padding:0 10px;font-size:14px;gap:6px}#next .startrow .ou{font-weight:800;font-size:15px}#next .startrow svg,#next .startrow img{flex:none}#next .startrow .btn{flex:0 1 auto;white-space:nowrap}
+@media(max-width:380px){
+ header{gap:8px;padding:8px 12px}header .logo{width:26px;height:26px}header h1{font-size:18px}.rts{gap:4px;margin-left:0}.rt{width:33px;height:33px;font-size:12.5px;border-width:2px}header .meta{font-size:12.5px}
+ #next{padding-left:12px;padding-right:12px}#next .nxb{gap:5px}#next .nxb .ib{width:39px;height:39px;font-size:15px}#next .ib.g10{padding:0 6px;font-size:13.5px}#next .ib.rc svg{width:28px;height:28px}
+ .bar{padding-left:12px;padding-right:12px}.bar .ib.bb{width:40px;height:46px}.bar #bOpt{font-size:20px;padding:0 6px;min-height:46px}
+ #next .startrow .btn{font-size:12.5px;padding:0 8px;gap:5px}#next .startrow .ou{font-size:13px}#next .startrow{flex-wrap:nowrap}#next .startrow svg{width:17px;height:17px}#next .startrow img{width:19px;height:19px}
+}
+@media(max-width:340px){
+ header h1{font-size:16px}header .logo{width:24px;height:24px}.rt{width:30px;height:30px;font-size:11.5px}header .meta{font-size:11.5px}
+ #next .nxb{gap:4px}#next .nxb .ib{width:36px;height:36px;font-size:14px}#next .ib.g10{padding:0 4px;font-size:12px;width:auto;min-width:44px}#next .ib.rc svg{width:25px;height:25px}
+ .bar{gap:3px}.bar .ib.bb{width:36px;height:44px}.bar .ib.bb img{width:26px;height:26px}.bar #bOpt{font-size:17px;padding:0 5px;min-height:44px}
+ #next .startrow .btn{font-size:11.5px;padding:0 6px;gap:4px}#next .startrow .ou{font-size:12px}#next .startrow{gap:4px}
+}
 .hint{font-size:13px;color:var(--soft);padding:0 max(4vw,14px) 12px}
 .leaflet-container{font-family:inherit}
 </style>
