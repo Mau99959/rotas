@@ -988,7 +988,18 @@ function getPos(){return new Promise((ok,no)=>{if(!navigator.geolocation)return 
   navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),no,{enableHighAccuracy:true,timeout:10000,maximumAge:10000});});}
 let here=null,hereAt=0,hereMk=null,watchId=null;
 function startWatch(){if(watchId!==null||!navigator.geolocation)return;
-  try{watchId=navigator.geolocation.watchPosition(p=>{const first=!here;here={lat:p.coords.latitude,lng:p.coords.longitude};hereAt=Date.now();drawHere();if(first&&!S.stops.length&&map)map.setView([here.lat,here.lng],15);},err=>{if(err&&err.code===1){watchId=null;$('#mapnote').textContent='Sem permissão de localização: a bolinha azul não aparece. No Chrome, toque no ícone ao lado do endereço → Permissões → Localização → Permitir.';}},{enableHighAccuracy:true,maximumAge:5000});}catch(e){}}
+  try{watchId=navigator.geolocation.watchPosition(p=>{const first=!here;here={lat:p.coords.latitude,lng:p.coords.longitude};hereAt=Date.now();drawHere();checkNear(p.coords.accuracy);if(first&&!S.stops.length&&map)map.setView([here.lat,here.lng],15);},err=>{if(err&&err.code===1){watchId=null;$('#mapnote').textContent='Sem permissão de localização: a bolinha azul não aparece. No Chrome, toque no ícone ao lado do endereço → Permissões → Localização → Permitir.';}},{enableHighAccuracy:true,maximumAge:5000});}catch(e){}}
+let voiceOn=true;try{voiceOn=localStorage.getItem('rotas.voz')!=='0';}catch(e){}
+const nearSaid=new Set();
+const SPK={'r':'Rua','av':'Avenida','al':'Alameda','pc':'Praça','pca':'Praça','pç':'Praça','pça':'Praça','tv':'Travessa','trav':'Travessa','estr':'Estrada','rod':'Rodovia','lgo':'Largo','lg':'Largo','vl':'Vila','jd':'Jardim','pq':'Parque','sta':'Santa','sto':'Santo','dr':'Doutor','dra':'Doutora','prof':'Professor','profa':'Professora','eng':'Engenheiro','cel':'Coronel','gal':'General','pres':'Presidente','cap':'Capitão','mal':'Marechal','alm':'Almirante','com':'Comendador','des':'Desembargador','min':'Ministro','sen':'Senador','dep':'Deputado','ver':'Vereador','emb':'Embaixador','pe':'Padre','sr':'Senhor','sra':'Senhora','s':'São'};
+function spokenAddr(p){let t=addrLine(p)||p.name||'';t=t.replace(/(^|[\s,])([A-Za-zÀ-ú]{1,5})\.(?=\s|$)/g,(m,pre,w)=>{const x=SPK[w.toLowerCase()];return x?pre+x:m;});
+  t=t.replace(/^([A-Za-zÀ-ú]{1,4})\s/,(m,w)=>{const x=SPK[w.toLowerCase()];return x&&w.length<=3?x+' ':m;});return t.replace(/\bn[ºo°]\s*/gi,'número ');}
+function say(txt){try{if(!('speechSynthesis' in window))return false;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(txt);u.lang='pt-BR';u.rate=1;const v=speechSynthesis.getVoices().find(v=>/^pt[-_]BR/i.test(v.lang));if(v)u.voice=v;speechSynthesis.speak(u);return true;}catch(e){return false;}}
+function checkNear(acc){if(!voiceOn||!here)return;if(acc&&acc>80)return;const n=nextStop();
+  for(const id of [...nearSaid]){const q=byId(id);if(!q||q.done||hav(here,q)*1000>250)nearSaid.delete(id);}
+  if(!n||n.done||nearSaid.has(n.id))return;const d=hav(here,n)*1000;if(d>100)return;nearSaid.add(n.id);
+  const i=orderedStops().indexOf(n)+1;say('Destino a 100 metros. Parada '+i+'. '+spokenAddr(n));try{navigator.vibrate&&navigator.vibrate([300,150,300]);}catch(e){}toast('🔔 Destino a 100 m: '+(addrLine(n)||n.name),5000);}
+document.addEventListener('click',function prime(){try{if('speechSynthesis' in window){const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u);}}catch(e){}document.removeEventListener('click',prime,true);},true);
 function drawHere(){if(!map||!here)return;const ll=[here.lat,here.lng];
   if(!hereMk)hereMk=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="here"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000,interactive:false}).addTo(map);else hereMk.setLatLng(ll);}
 async function refreshGps(){const ty=S.start.type;if(ty!=='gps'&&ty!=='far'&&ty!=='near')return true;
@@ -1064,6 +1075,7 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
     const pd=el?.querySelector('.popdone');if(pd)pd.onclick=()=>{const id=pd.dataset.id;const q=byId(id);if(!q)return;q.done=!q.done;save();map.closePopup();render();
       setTimeout(()=>mkById[id]?.openPopup(),50);const nx=nextStop();toast(q.done?(nx?'Feita. Próxima: '+addrLine(nx):'Rota concluída'):'Parada incluída de novo na rota',3000);};
     el?.querySelectorAll('.swb').forEach(x=>x.onclick=()=>{const id=x.dataset.id;setColor(id,x.dataset.col);map.closePopup();render();setTimeout(()=>mkById[id]?.openPopup(),50);});});
+  map.on('popupopen',e=>{if(!pickMode)return;const src=e.popup&&e.popup._source;const ll=src&&src.getLatLng?src.getLatLng():e.popup.getLatLng();setTimeout(()=>{map.closePopup();map.fire('click',{latlng:ll});},0);});
   map.on('click',e=>{if(!pickMode){if(measDone)clearMeasure();return;}const {lat,lng}=e.latlng;
     if(pickMode==='start'){S.start={type:'map',lat,lng};invalidate();save();render();toast('Início marcado no mapa');}
     else if(pickMode&&pickMode.move){const p=byId(pickMode.move);if(p){p.lat=lat;p.lng=lng;invalidate();save();render();toast('Posição corrigida. Toque em Otimizar se quiser recalcular.',4000);}}
@@ -1073,7 +1085,7 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
 let mkById={};let pendingAdd=null;let pendingHome=null;
 function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=orderedStops();const nx=nextStop();const pts=[];
   const st=startPoint();
-  if(st&&!st.id&&!fromStop()){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
+  if(st&&!st.id&&!fromStop()){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]}),bubblingMouseEvents:true}).addTo(layer).bindTooltip(esc(st.name));pts.push([st.lat,st.lng]);}
   if(S.home)L.marker([S.home.lat,S.home.lng],{icon:L.divIcon({className:'',html:'<div class="pin h"><span>C</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindPopup('<b>'+esc(S.home.name||'Casa')+'</b><br><a href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a>');
   ord.forEach((p,i)=>{const cls=p.done?'done':(nx&&nx.id===p.id?'cur':'');
     mkById[p.id]=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"'+pinStyle(p)+'><span'+pinTxt(p)+'>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
@@ -1343,7 +1355,7 @@ function setHomeSheet(){const h=S.home;
     S.home={lat:r.lat,lng:r.lng,name:nm,addr:r.l1||'',sub:r.l2||''};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
-  '<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
+  '<button class="btn" data-a="voz">🔊 Aviso de voz a 100 m: <b>'+(voiceOn?'Ligado':'Desligado')+'</b></button><button class="btn" data-a="voztest">Testar a voz</button>'+'<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
   '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar as paradas desta rota</button><button class="btn" data-a="close">Fechar</button></div>'+
   '<p style="margin-top:14px">Os dados ficam só neste navegador. Faça backup antes de trocar de aparelho ou de endereço.</p>');}
 
@@ -1352,6 +1364,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='voz'){voiceOn=!voiceOn;try{localStorage.setItem('rotas.voz',voiceOn?'1':'0');}catch(e){}moreSheet();toast(voiceOn?'Aviso de voz ligado':'Aviso de voz desligado');}
+  else if(a==='voztest'){const n=nextStop();if(!say('Destino a 100 metros. '+(n?spokenAddr(n):'Teste de voz do Rotas.')))toast('Este navegador não tem voz sintetizada.');}
   else if(a==='delask'){delAsk(id);}
   else if(a==='addstop'){addSheet();}
   else if(a==='route'){close();switchRoute(b.dataset.r);}
@@ -1401,7 +1415,7 @@ $('#bImport').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=[...e.target.files];e.target.value='';if(f.length)importFiles(f);};
 $('#bAdd').onclick=addSheet;$('#bHome').onclick=homeSheet;$('#bMore').onclick=moreSheet;
 $('#bOpt').onclick=()=>{if(!S.stops.length){toast('Importe ou adicione paradas primeiro');return;}optimize();};
-$('#selStart').onchange=e=>{const v=e.target.value;invalidate();
+$('#selStart').onchange=e=>{const v=e.target.value;invalidate();if(pickMode==='start'&&v!=='map'){pickMode=null;$('#mapnote').textContent='';if(map)map.getContainer().style.cursor='';}
   if(v==='gps'||v==='far'||v==='near'){S.start={type:v};render();if(!navigator.geolocation){toast('GPS indisponível');return;}
     toast('Pegando sua localização…');getPos().then(p=>{S.start={type:v,lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};hereAt=Date.now();save();render();drawHere();startWatch();toast('Localização ok. Toque em Otimizar.');},
       ()=>{toast('Localização bloqueada aqui. Use "Ponto tocado no mapa" ou uma parada.',5000);S.start={type:'none'};save();render();});}
