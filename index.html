@@ -886,7 +886,7 @@ function parseKML(txt){const d=new DOMParser().parseFromString(txt,'application/
   return {pts:out,skipped};}
 function parseGPX(txt){const d=new DOMParser().parseFromString(txt,'application/xml');const out=[];
   for(const tag of ['wpt','rtept']){for(const w of d.getElementsByTagName(tag)){const lat=+w.getAttribute('lat'),lng=+w.getAttribute('lon');
-    const nm=(w.getElementsByTagName('name')[0]?.textContent||'').trim();if(okLL(lat,lng))out.push({name:nm||'Parada',lat,lng});}}
+    const nm=(w.getElementsByTagName('name')[0]?.textContent||'').trim();const dsc=['desc','cmt'].map(t=>w.getElementsByTagName(t)[0]?.textContent||'').join(' ').replace(/<[^>]+>/g,' ').trim().slice(0,300);if(okLL(lat,lng))out.push({name:nm||'Parada',lat,lng,desc:dsc});}}
   return {pts:out,skipped:0};}
 function splitCSV(line,sep){const r=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];
   if(q){if(ch=='"'){if(line[i+1]=='"'){cur+='"';i++;}else q=false;}else cur+=ch;}
