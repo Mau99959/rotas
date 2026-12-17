@@ -896,14 +896,16 @@ function parseCSV(txt){const lines=txt.split(/\r?\n/).filter(l=>l.trim());if(!li
   const num=s=>parseFloat(String(s).replace(',','.'));
   const h=splitCSV(lines[0],sep).map(s=>s.toLowerCase());
   const fi=re=>h.findIndex(x=>re.test(x));
-  let iLat=fi(/^(lat|latitude|y)$/),iLng=fi(/^(lon|lng|long|longitude|x)$/),iW=fi(/^wkt$/),iN=fi(/^(nome|name|título|titulo|title|descri)/);
+  let iLat=fi(/^(lat|latitude|y)$/),iLng=fi(/^(lon|lng|long|longitude|x)$/),iW=fi(/^wkt$/),iN=fi(/^(nome|name|título|titulo|title)/);if(iN<0)iN=fi(/^descri/);
+  const iD=h.map((x,i)=>i).filter(i=>i!==iN&&/^(descri|endere|address|logradouro|rua|n[úu]mero|numero|nº|no\.?$|num$)/.test(h[i]));
   const out=[];let skipped=0;const hasHeader=iLat>=0||iW>=0||iN>=0;const body=hasHeader?lines.slice(1):lines;
   for(const l of body){const c=splitCSV(l,sep);let lat,lng,nm;
     if(iW>=0){const m=/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)/i.exec(c[iW]||'');if(m){lng=+m[1];lat=+m[2];}}
     else if(iLat>=0&&iLng>=0){lat=num(c[iLat]);lng=num(c[iLng]);}
     else{const ns=c.map(num);const k=ns.findIndex((v,i)=>isFinite(v)&&isFinite(ns[i+1])&&okLL(v,ns[i+1]));if(k>=0){lat=ns[k];lng=ns[k+1];nm=c.filter((_,i)=>i!==k&&i!==k+1).join(' ').trim();}}
     if(nm==null)nm=iN>=0?c[iN]:c.find((v,i)=>i!==iLat&&i!==iLng&&i!==iW&&!isFinite(num(v)))||'';
-    if(okLL(lat,lng))out.push({name:nm||'Parada',lat,lng});else skipped++;}
+    const dsc=iD.map(i=>(c[i]||'').trim()).filter(Boolean).join(', ').replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,' ').slice(0,300);
+    if(okLL(lat,lng))out.push({name:nm||'Parada',lat,lng,desc:dsc});else skipped++;}
   return {pts:out,skipped};}
 function parseLL(s){s=s.trim();let m=/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(s)||/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(s)||/[?&](?:q|query|ll|destination|daddr)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i.exec(s)||/^(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)$/.exec(s);
   if(!m)return null;const lat=parseFloat(m[1].replace(',','.')),lng=parseFloat(m[2].replace(',','.'));return okLL(lat,lng)?{lat,lng}:null;}
