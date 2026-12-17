@@ -899,7 +899,8 @@ function parseCSV(txt){const lines=txt.split(/\r?\n/).filter(l=>l.trim());if(!li
   let iLat=fi(/^(lat|latitude|y)$/),iLng=fi(/^(lon|lng|long|longitude|x)$/),iW=fi(/^wkt$/),iN=fi(/^(nome|name|título|titulo|title)/);if(iN<0)iN=fi(/^descri/);
   const iD=h.map((x,i)=>i).filter(i=>i!==iN&&/^(descri|endere|address|logradouro|rua|n[úu]mero|numero|nº|no\.?$|num$)/.test(h[i]));
   const out=[];let skipped=0;const hasHeader=iLat>=0||iW>=0||iN>=0;const body=hasHeader?lines.slice(1):lines;
-  for(const l of body){const c=splitCSV(l,sep);let lat,lng,nm;
+  for(const l of body){let c=splitCSV(l,sep);let lat,lng,nm;
+    if(hasHeader&&iN>=0&&c.length>h.length){const ex=c.length-h.length;c=[...c.slice(0,iN),c.slice(iN,iN+ex+1).join(sep+' ').replace(/\s+/g,' ').trim(),...c.slice(iN+ex+1)];}
     if(iW>=0){const m=/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)/i.exec(c[iW]||'');if(m){lng=+m[1];lat=+m[2];}}
     else if(iLat>=0&&iLng>=0){lat=num(c[iLat]);lng=num(c[iLng]);}
     else{const ns=c.map(num);const k=ns.findIndex((v,i)=>isFinite(v)&&isFinite(ns[i+1])&&okLL(v,ns[i+1]));if(k>=0){lat=ns[k];lng=ns[k+1];nm=c.filter((_,i)=>i!==k&&i!==k+1).join(' ').trim();}}
