@@ -915,6 +915,8 @@ function addPts(pts){let n=0,dup=0;const seen=new Set(S.stops.map(p=>p.lat.toFix
   for(const p of pts){const k=p.lat.toFixed(6)+','+p.lng.toFixed(6)+'|'+p.name;if(seen.has(k)){dup++;continue;}seen.add(k);
     const s={id:nid(),name:p.name,lat:p.lat,lng:p.lng,done:false};if(p.desc)s.desc=p.desc;S.stops.push(s);S.order.push(s.id);n++;}
   invalidate();return {n,dup};}
+let reoptT=null;
+function autoReopt(){if(!S.optAt)return;clearTimeout(reoptT);reoptT=setTimeout(async()=>{if(!S.stops.some(p=>!p.done))return;const b=$('#bOpt');if(b&&b.disabled){autoReopt();return;}await optimize();if(S.total!=null)toast('Rota recalculada',2500);},700);}
 function invalidate(){S.total=null;S.geom=null;S.metric=null;S.legs=null;}
 
 async function kmzToKml(file){const buf=new Uint8Array(await file.arrayBuffer());const dv=new DataView(buf.buffer);
@@ -1076,7 +1078,7 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
     const pm=el?.querySelector('.popmeas');if(pm)pm.onclick=()=>{const id=pm.dataset.id;map.closePopup();startMeasure(id);};const b=el?.querySelector('.poplink');if(b)b.onclick=()=>{const id=b.dataset.id;map.closePopup();focusStop(id);};
     const px=el?.querySelector('.popdel');if(px)px.onclick=()=>{const id=px.dataset.id;map.closePopup();delAsk(id);};
     const pe=el?.querySelector('.popedit');if(pe)pe.onclick=()=>{const id=pe.dataset.id;map.closePopup();const t=document.createElement('button');t.dataset.a='editaddr';t.dataset.id=id;t.hidden=true;document.body.appendChild(t);t.click();t.remove();};
-    const pd=el?.querySelector('.popdone');if(pd)pd.onclick=()=>{const id=pd.dataset.id;const q=byId(id);if(!q)return;q.done=!q.done;save();map.closePopup();render();
+    const pd=el?.querySelector('.popdone');if(pd)pd.onclick=()=>{const id=pd.dataset.id;const q=byId(id);if(!q)return;q.done=!q.done;save();map.closePopup();render();autoReopt();
       setTimeout(()=>mkById[id]?.openPopup(),50);const nx=nextStop();toast(q.done?(nx?'Feita. Próxima: '+addrLine(nx):'Rota concluída'):'Parada incluída de novo na rota',3000);};
     el?.querySelectorAll('.swb').forEach(x=>x.onclick=()=>{const id=x.dataset.id;setColor(id,x.dataset.col);map.closePopup();render();setTimeout(()=>mkById[id]?.openPopup(),50);});});
   map.on('popupopen',e=>{if(!pickMode)return;const src=e.popup&&e.popup._source;const ll=src&&src.getLatLng?src.getLatLng():e.popup.getLatLng();setTimeout(()=>{map.closePopup();map.fire('click',{latlng:ll});},0);});
@@ -1089,7 +1091,7 @@ function initMap(){if(!window.L){$('#map').classList.add('notiles');$('#mapnote'
 let mkById={};let pendingAdd=null;let pendingHome=null;
 function drawMap(fit){if(!map)return;layer.clearLayers();mkById={};const ord=orderedStops();const nx=nextStop();const pts=[];
   const st=startPoint();
-  if(st&&!st.id&&!fromStop()){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]}),bubblingMouseEvents:true}).addTo(layer).bindPopup('<b class="popstart">Ponto de partida</b><div class="popad">'+esc(st.name)+'</div><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="popmeas" data-id="__start" aria-label="Medir distância pelas ruas até outro pin" title="Medir distância">'+RULER+'</button><button type="button" class="poprm" data-a="rmstart" aria-label="Remover ponto de partida" title="Remover ponto de partida">'+TRASH+'</button></div><div class="popsub">'+(S.start.type==='gps'?'Lixeira: tira este ponto e o Início vira "Qualquer parada".':'Lixeira: a rota passa a sair da sua localização (GPS).')+'</div>');pts.push([st.lat,st.lng]);}
+  if(st&&!st.id&&!fromStop()){L.marker([st.lat,st.lng],{icon:L.divIcon({className:'',html:'<div class="pin s"><span>I</span></div>',iconSize:[28,28],iconAnchor:[14,28]}),bubblingMouseEvents:true}).addTo(layer).bindPopup('<b class="popstart">Ponto de partida</b><div class="popad">'+esc(st.name)+'</div><div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="popmeas" data-id="__start" aria-label="Medir distância pelas ruas até outro pin" title="Medir distância">'+RULER+'</button><button type="button" class="poprm" data-a="rmstart" aria-label="Remover ponto de partida" title="Remover ponto de partida">'+TRASH+'</button></div><div class="popsub">Lixeira: apaga este ponto; o Início fica em Minha localização (GPS).</div>');pts.push([st.lat,st.lng]);}
   if(S.home)L.marker([S.home.lat,S.home.lng],{icon:L.divIcon({className:'',html:'<div class="pin h"><span>C</span></div>',iconSize:[28,28],iconAnchor:[14,28]})}).addTo(layer).bindPopup('<b>'+esc(S.home.name||'Casa')+'</b><br><a href="'+gUrl(S.home)+'" target="_blank" rel="noopener">Google Maps</a> · <a href="'+wUrl(S.home)+'" target="_blank" rel="noopener">Waze</a>');
   ord.forEach((p,i)=>{const cls=p.done?'done':(nx&&nx.id===p.id?'cur':'');
     mkById[p.id]=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'',html:'<div class="pin '+cls+'"'+pinStyle(p)+'><span'+pinTxt(p)+'>'+(i+1)+'</span></div>',iconSize:[28,28],iconAnchor:[14,28]})})
@@ -1390,9 +1392,9 @@ function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
 /* ---------- ações ---------- */
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='import'){$('#file').click();}
-  else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
+  else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();autoReopt();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
-  else if(a==='rmstart'){if(map)map.closePopup();pickMode=null;$('#mapnote').textContent='';if(map)map.getContainer().style.cursor='';const wasGps=S.start.type==='gps';S.start=wasGps?{type:'none'}:{type:'gps'};invalidate();save();render();toast(wasGps?'Ponto de partida removido. Início: Qualquer parada':'Ponto de partida removido. Início: Minha localização (GPS)',4000);}
+  else if(a==='rmstart'){if(map)map.closePopup();pickMode=null;$('#mapnote').textContent='';if(map)map.getContainer().style.cursor='';S.start={type:'gps'};invalidate();save();render();toast('Ponto de partida removido. Início: Minha localização (GPS)',4000);}
   else if(a==='voz'){voiceOn=!voiceOn;try{localStorage.setItem('rotas.voz',voiceOn?'1':'0');}catch(e){}moreSheet();toast(voiceOn?'Aviso de voz ligado':'Aviso de voz desligado');}
   else if(a==='voztest'){const n=nextStop();if(!say('Destino a 100 metros. '+(n?spokenAddr(n):'Teste de voz do Rotas.')))toast('Este navegador não tem voz sintetizada.');}
   else if(a==='delask'){delAsk(id);}
@@ -1428,9 +1430,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='first'){const o=orderedStops().map(p=>p.id).filter(x=>x!==id);const k=o.findIndex(x=>!byId(x).done);o.splice(k<0?o.length:k,0,id);S.order=o;invalidate();save();close();render();}
   else if(a==='rename'){const p=byId(id);sheet('<h2>Renomear</h2><form id="fRn"><input type="text" id="rn" value="'+esc(p.name)+'"><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     $('#fRn').addEventListener('submit',ev=>{ev.preventDefault();p.name=$('#rn').value.trim()||p.name;save();close();render();});}
-  else if(a==='del'){S.stops=S.stops.filter(p=>p.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Parada removida');}
+  else if(a==='del'){S.stops=S.stops.filter(p=>p.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Parada removida');autoReopt();}
   else if(a==='pickadd'){close();pickMode='add';if(map)map.getContainer().style.cursor='crosshair';$('#mapnote').textContent='Toque no mapa onde fica a nova parada.';}
-  else if(a==='reset'){S.stops.forEach(p=>p.done=false);save();close();render();toast('Todas desmarcadas');}
+  else if(a==='reset'){S.stops.forEach(p=>p.done=false);save();close();render();toast('Todas desmarcadas');autoReopt();}
   else if(a==='clear'){sheet('<h2>Apagar as paradas desta rota?</h2><p>Isso não pode ser desfeito. Faça um backup antes se quiser guardar.</p><div class="row"><button class="btn" data-a="clearok" style="color:var(--bad);border-color:var(--bad)">Apagar tudo</button><button class="btn" data-a="close">Cancelar</button></div>');}
   else if(a==='clearok'){S=Object.assign(blank(),{home:S.home,city:S.city});ROUTES[ACT]=S;save();close();render();}
   else if(a==='copybk'||a==='copyrt'){const obj=a==='copyrt'?routesOnly():bundle();const msg=a==='copyrt'?'Rotas copiadas (sem a casa). Cole numa conversa e mande pra pessoa.':'Backup copiado. Cole num lugar seguro (ex.: WhatsApp pra você mesmo).';
