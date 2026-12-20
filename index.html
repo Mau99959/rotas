@@ -923,6 +923,7 @@ function addPts(pts){let n=0,dup=0;const seen=new Set(S.stops.map(p=>p.lat.toFix
   for(const p of pts){const k=p.lat.toFixed(6)+','+p.lng.toFixed(6)+'|'+p.name;if(seen.has(k)){dup++;continue;}seen.add(k);
     const s={id:nid(),name:p.name,lat:p.lat,lng:p.lng,done:false};if(p.desc)s.desc=p.desc;S.stops.push(s);S.order.push(s.id);n++;}
   invalidate();return {n,dup};}
+function optLabel(t){const e=document.querySelector('#bOpt .ot1');if(e)e.textContent=t;}
 let reoptT=null;
 function autoReopt(){if(!S.optAt)return;clearTimeout(reoptT);reoptT=setTimeout(async()=>{if(!S.stops.some(p=>!p.done))return;const b=$('#bOpt');if(b&&b.disabled){autoReopt();return;}await optimize();if(S.total!=null)toast('Rota recalculada',2500);},700);}
 function invalidate(){S.total=null;S.geom=null;S.metric=null;S.legs=null;}
@@ -1018,11 +1019,11 @@ function drawHere(){if(!map||!here)return;const ll=[here.lat,here.lng];
   if(!hereMk)hereMk=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="here"></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000,interactive:false}).addTo(map);else hereMk.setLatLng(ll);}
 async function refreshGps(){const ty=S.start.type;if(ty!=='gps'&&ty!=='far'&&ty!=='near')return true;
   if(here&&Date.now()-hereAt<20000){S.start={type:ty,lat:here.lat,lng:here.lng};save();return true;}
-  toast('Atualizando sua localização…',10000);const b=$('#bOpt');b.disabled=true;b.textContent='Localizando…';
+  toast('Atualizando sua localização…',10000);const b=$('#bOpt');b.disabled=true;optLabel('Localizando…');
   try{const p=await getPos();hereAt=Date.now();S.start={type:ty,lat:p.lat,lng:p.lng};here={lat:p.lat,lng:p.lng};drawHere();save();return true;}
   catch(e){if(okLL(S.start.lat,S.start.lng)){toast('Não consegui a localização nova; usei a última conhecida.',4500);return true;}
     toast('Localização indisponível. Confira o GPS e a permissão do site.',5000);return false;}
-  finally{b.disabled=false;b.textContent='Otimizar rota';}}
+  finally{b.disabled=false;optLabel('Otimizar Rotas');}}
 function nearestFrom(R,pend,en){let F=null,bd=Infinity;for(const p of pend){if(p.id===R.id||(en&&en.id===p.id))continue;const d=hav(R,p);if(d<bd){bd=d;F=p;}}return F;}
 function farthestFrom(R,pend,en){let F=null,bd=-1;for(const p of pend){if(p.id===R.id||(en&&en.id===p.id))continue;const d=hav(R,p);if(d>bd){bd=d;F=p;}}return F;}
 async function optimize(){if(!(await refreshGps()))return;startWatch();const pend=S.order.map(id=>byId(id)).filter(p=>p&&!p.done);
@@ -1039,7 +1040,7 @@ async function optimize(){if(!(await refreshGps()))return;startWatch();const pen
   }
   const mid=pend.filter(p=>!(st&&st.id===p.id)&&!(en&&en.id===p.id));
   if(!mid.length&&!st){toast('Não há paradas pendentes');return;}
-  const btn=$('#bOpt');btn.disabled=true;btn.querySelector('.ot1').textContent='Otimizando…';await new Promise(r=>setTimeout(r,30));
+  const btn=$('#bOpt');btn.disabled=true;optLabel('Otimizando…');await new Promise(r=>setTimeout(r,30));
   const n=mid.length;const nodes=[st,...mid,en];if(F)nodes.push({lat:R.lat,lng:R.lng,id:R.id});
   const real=nodes.map((p,i)=>p?i:-1).filter(i=>i>=0);
   let M=await roadMatrix(real.map(i=>nodes[i]));const metric=M?'road':'line';
@@ -1058,7 +1059,7 @@ async function optimize(){if(!(await refreshGps()))return;startWatch();const pen
   S.legs=metric==='road'?legs:null;
   S.total=tot;S.metric=metric;S.optAt=Date.now();S.geom=null;
   S.geomPartial=false;
-  save();btn.disabled=false;btn.querySelector('.ot1').textContent='Otimizar Rotas';render(true);ensureGeom();
+  save();btn.disabled=false;optLabel('Otimizar Rotas');render(true);ensureGeom();
   toast((F?'De fora para dentro: começa em '+F.name+' · ':'Rota otimizada · ')+km(tot)+(metric==='road'?' pelas ruas':' em linha reta'),4500);}
 
 const byId=id=>S.stops.find(p=>p.id===id);
