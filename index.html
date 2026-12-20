@@ -790,6 +790,7 @@ header .meta{font-size:14px;font-weight:600;white-space:nowrap}.rtrow{display:gr
 .rulic{width:38px;height:38px;border-radius:50%;border:3px solid #2e9e44;background:#fff;display:grid;place-items:center;box-sizing:border-box}.rulic img{width:24px;height:24px}
 .popmeas{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.popmeas:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
 .measbar{position:absolute;z-index:1000;top:10px;left:58px;right:10px;background:#fff;color:#111110;border:2px solid #2e9e44;border-radius:12px;padding:8px 40px 8px 12px;font-size:13.5px;line-height:1.35;box-shadow:0 2px 8px rgba(0,0,0,.25)}.measbar .mbig{font-size:16px;color:#1d7a3e}.measbar .mx{position:absolute;top:4px;right:4px;width:34px;height:34px;border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:#111110}
+.gq{background:rgba(255,230,0,.12);border:1px solid rgba(255,230,0,.45);border-radius:12px;padding:8px 10px;margin:0 0 10px;font-size:14px;line-height:1.35}
 .popbtns{display:flex;align-items:center;gap:8px}.popedit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.popedit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
 .poprow{display:flex;align-items:center;justify-content:space-between;gap:10px}.popdone{border:2px solid #2e9e44;background:#2e9e44;color:#fff;font:800 14px/1 "Hanken Grotesk",system-ui,sans-serif;padding:9px 12px;border-radius:10px;cursor:pointer;white-space:nowrap;min-height:38px}.popdone.inc{background:#fff;color:#1a73e8;border-color:#1a73e8}
 .lcol{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;align-self:center}.ledit{width:40px;height:40px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}.ledit svg{width:36px;height:36px}.ledit:focus-visible{outline:3px solid #3b82f6;border-radius:50%}
@@ -1259,7 +1260,7 @@ $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
 
 function stopMenu(id){const p=byId(id);if(!p)return;
-  sheet('<h2>'+esc(addrLine(p))+'</h2><p>'+(addrSub(p)?esc(addrSub(p))+'<br>':'')+'No mapa: '+esc(p.name)+' · '+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'</p><div class="list">'+
+  sheet('<h2>'+esc(addrLine(p))+'</h2><p>'+(addrSub(p)?esc(addrSub(p))+'<br>':'')+'No mapa: '+esc(p.name)+' · '+p.lat.toFixed(6)+', '+p.lng.toFixed(6)+'</p>'+gQuotaBox()+'<div class="list">'+
   '<a class="btn" href="'+gUrl(p)+'" target="_blank" rel="noopener">Abrir no Google Maps</a><a class="btn" href="'+wUrl(p)+'" target="_blank" rel="noopener">Abrir no Waze</a>'+
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
   '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div>'+
@@ -1290,8 +1291,10 @@ async function viacep(q){const uf=cityUF();if(!uf||!S.city)return [];
     return list.map(e=>({st:e.logradouro,city:e.localidade,l1:e.logradouro+(n?', '+n:''),l2:[e.bairro,e.localidade,e.cep].filter(Boolean).join(' · '),exact:false,cep:true,zip:e.cep,uf:e.uf,num:n||'',lat:null,lng:null,bairro:e.bairro}));}catch(e){return [];}}
 const GMAX=95;
 function gkey(){try{return (localStorage.getItem('rotas.gkey')||'').trim();}catch(e){return '';}}
-function gUsed(){try{const o=JSON.parse(localStorage.getItem('rotas.gcount')||'{}');const d=new Date().toISOString().slice(0,10);return o.d===d?o.n:0;}catch(e){return 0;}}
-function gBump(){try{const d=new Date().toISOString().slice(0,10);localStorage.setItem('rotas.gcount',JSON.stringify({d,n:gUsed()+1}));}catch(e){}}
+function gDay(){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Los_Angeles'}).format(new Date());}catch(e){return new Date().toISOString().slice(0,10);}}
+function gUsed(){try{const o=JSON.parse(localStorage.getItem('rotas.gcount')||'{}');const d=gDay();return o.d===d?o.n:0;}catch(e){return 0;}}
+function gQuotaBox(){if(!gkey())return '';const u=gUsed(),r=Math.max(0,GMAX-u);return '<div class="gq"><b>🔎 Buscas do Google hoje:</b> restam <b>'+r+'</b> de '+GMAX+' ('+u+' usadas). Renova de madrugada.</div>';}
+function gBump(){try{const d=gDay();localStorage.setItem('rotas.gcount',JSON.stringify({d,n:gUsed()+1}));}catch(e){}}
 async function gGeocode(text,center){const k=gkey();if(!k)throw new Error('nokey');if(gUsed()>=GMAX)throw new Error('limit');
   gBump();const ac=new AbortController();const t=setTimeout(()=>ac.abort(),9000);let r;
   try{r=await fetch('https://geocode.googleapis.com/v4/geocode/address/'+encodeURIComponent(text)+'?languageCode=pt-BR&regionCode=BR&key='+encodeURIComponent(k),{signal:ac.signal});}finally{clearTimeout(t);}
@@ -1429,7 +1432,7 @@ function setHomeSheet(){const h=S.home;
     S.home={lat:r.lat,lng:r.lng,name:nm,addr:r.l1||'',sub:r.l2||''};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
-  '<button class="btn" data-a="gkey">🔑 Chave do Google: <b>'+(gkey()?'configurada':'não configurada')+'</b></button>'+'<button class="btn" data-a="voz">🔊 Aviso de voz a 100 m: <b>'+(voiceOn?'Ligado':'Desligado')+'</b></button><button class="btn" data-a="voztest">Testar a voz</button>'+'<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
+  '<button class="btn" data-a="gkey">🔑 Chave do Google: <b>'+(gkey()?'restam '+Math.max(0,GMAX-gUsed())+' de '+GMAX+' buscas hoje':'não configurada')+'</b></button>'+'<button class="btn" data-a="voz">🔊 Aviso de voz a 100 m: <b>'+(voiceOn?'Ligado':'Desligado')+'</b></button><button class="btn" data-a="voztest">Testar a voz</button>'+'<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
   '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar as paradas desta rota</button><button class="btn" data-a="close">Fechar</button></div>'+
   '<p style="margin-top:14px">Os dados ficam só neste navegador. Faça backup antes de trocar de aparelho ou de endereço.</p>');}
 
