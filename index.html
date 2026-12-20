@@ -1288,7 +1288,23 @@ async function viacep(q){const uf=cityUF();if(!uf||!S.city)return [];
     if(!Array.isArray(j))return [];const n=numOf(q.replace(/,?\s*$/,''));
     let list=j.filter(e=>e.logradouro);const fit=list.filter(e=>inRange(e.complemento,n));if(fit.length)list=fit;
     return list.map(e=>({st:e.logradouro,city:e.localidade,l1:e.logradouro+(n?', '+n:''),l2:[e.bairro,e.localidade,e.cep].filter(Boolean).join(' · '),exact:false,cep:true,zip:e.cep,uf:e.uf,num:n||'',lat:null,lng:null,bairro:e.bairro}));}catch(e){return [];}}
+const GMAX=95;
+function gkey(){try{return (localStorage.getItem('rotas.gkey')||'').trim();}catch(e){return '';}}
+function gUsed(){try{const o=JSON.parse(localStorage.getItem('rotas.gcount')||'{}');const d=new Date().toISOString().slice(0,10);return o.d===d?o.n:0;}catch(e){return 0;}}
+function gBump(){try{const d=new Date().toISOString().slice(0,10);localStorage.setItem('rotas.gcount',JSON.stringify({d,n:gUsed()+1}));}catch(e){}}
+async function gGeocode(text,center){const k=gkey();if(!k)throw new Error('nokey');if(gUsed()>=GMAX)throw new Error('limit');
+  gBump();const ac=new AbortController();const t=setTimeout(()=>ac.abort(),9000);let r;
+  try{r=await fetch('https://geocode.googleapis.com/v4/geocode/address/'+encodeURIComponent(text)+'?languageCode=pt-BR&regionCode=BR&key='+encodeURIComponent(k),{signal:ac.signal});}finally{clearTimeout(t);}
+  if(r.status===429)throw new Error('limit');if(!r.ok)throw new Error('http'+r.status);const j=await r.json();
+  const c=center||here||{lat:-23.64,lng:-46.64};const out=[];
+  for(const e of (j.results||[])){const L=e.location||{};const lat=+L.latitude,lng=+L.longitude;if(!isFinite(lat)||!isFinite(lng))continue;
+    const comp=t=>{const x=(e.addressComponents||[]).find(a=>(a.types||[]).includes(t));return x?(x.longText||x.shortText||''):'';};
+    const st=comp('route'),num=comp('street_number'),bai=comp('sublocality_level_1')||comp('sublocality')||comp('neighborhood'),city=comp('administrative_area_level_2')||comp('locality'),cep=comp('postal_code');
+    const d=hav(c,{lat,lng});const exact=!!num&&((e.types||[]).some(t=>t==='street_address'||t==='premise'||t==='subpremise')||!!num);
+    out.push({g:true,exact,lat,lng,d,st:st||'',city,bairro:bai,l1:st?(st+(num?', '+num:'')):(e.formattedAddress||text),l2:[bai,city,cep].filter(Boolean).join(' · ')});}
+  return out;}
 async function geoStreet(r,center){const ps=(S.stops||[]).filter(x=>isFinite(x.lat));const c=center||here||(ps.length?{lat:ps.reduce((a,x)=>a+x.lat,0)/ps.length,lng:ps.reduce((a,x)=>a+x.lng,0)/ps.length}:null)||{lat:-23.64,lng:-46.64};
+  if(gkey()&&gUsed()<GMAX){try{const gl=await gGeocode([r.st+(r.num?', '+r.num:''),r.bairro,r.city,r.zip].filter(Boolean).join(', '),c);const ok=gl.filter(x=>x.d<=60);if(ok.length)return {lat:ok[0].lat,lng:ok[0].lng};}catch(e){}}
   const t=nameToks(r.st);const zip=(r.zip||'').replace(/\D/g,'');const z5=zip.slice(0,5);const MAXKM=60;
   const q=[r.st,r.bairro,r.city].filter(Boolean).join(', ');const cands=[];
   const add=(lat,lng,name,pc,src)=>{if(!isFinite(lat)||!isFinite(lng))return;const d=hav(c,{lat,lng});if(d>MAXKM)return;
@@ -1350,8 +1366,9 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
     save();drawBar();if(inp.value.trim().length>=4)box.run();});
   drawBar();detectCity().then(()=>{drawBar();if(!S.city)bar.innerHTML='<span>Cidade não identificada: buscando em todas.</span>';});
   const show=list=>{if(list===null){sug.innerHTML='<div class="sugnote">Busca de endereço indisponível aqui (no endereço do GitHub funciona). Cole coordenadas ou um link do Google Maps.</div>';return;}
-    if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome da rua ou toque em "atualizar cidade".':'. Tente incluir bairro ou cidade.')+'</div>';return;}
-    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.cep?' · Correios':r.exact?'':r.approx?' · posição do número aproximada':' · sem número exato')+'</span></button>').join('');};
+    const gb=gkey()&&inp.value.trim().length>=6?'<button type="button" class="sg gg" data-g="1"><b>🔎 Procurar no Google</b><span>'+esc(inp.value.trim())+' · usa 1 das '+GMAX+' buscas do dia ('+gUsed()+' usadas)</span></button>':'';
+    if(!list.length){sug.innerHTML='<div class="sugnote">Nenhum endereço encontrado'+(S.city&&S.city.on!==false?' na região de '+esc(S.city.name)+'. Confira o nome da rua ou toque em "atualizar cidade".':'. Tente incluir bairro ou cidade.')+'</div>'+gb;return;}
+    box.list=list;sug.innerHTML=list.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+(r.g?' · Google':r.cep?' · Correios':r.exact?'':r.approx?' · posição do número aproximada':' · sem número exato')+'</span></button>').join('')+gb;};
   const choose=r=>{
     if(!r.exact&&r.st&&opt.number){const typed=numOf(inp.value.trim());const n=typed||opt.number;
       finalize({...r,l1:r.st+', '+n,keepPin:true});return;}
@@ -1362,7 +1379,15 @@ function wireAddr(inp,sug,pick,opt){opt=opt||{};const box={chosen:null};let tmr,
   const finalize=r=>{box.chosen=r;sug.innerHTML='';if(opt.onPick)opt.onPick(r);
     pick.innerHTML='<b>Escolhido:</b> '+esc(r.l1)+(r.l2?' — '+esc(r.l2):'')+(r.exact||r.keepPin?'':'<br><span class="warn">O mapa gratuito não tem esse número: o ponto fica no meio da rua. Depois de adicionar, toque em ⋯ na parada → "Corrigir posição no mapa".</span>')+'<br><a href="https://www.google.com/maps/search/?api=1&query='+(r.lat!=null&&!r.cep?r.lat+','+r.lng:encodeURIComponent(r.l1+', '+(r.l2||'')))+'" target="_blank" rel="noopener">Conferir no Google Maps</a>';
     if(map&&r.lat!=null)map.setView([r.lat,r.lng],17);};
-  sug.addEventListener('click',e=>{const b=e.target.closest('.sg');if(b)choose(box.list[+b.dataset.i]);});
+  sug.addEventListener('click',async e=>{const b=e.target.closest('.sg');if(!b)return;
+    if(b.dataset.g){const q=inp.value.trim();const my=++seq;sug.innerHTML='<div class="sugnote">Procurando no Google…</div>';
+      try{const c=opt.center||here||null;const txt=q+(box.ctx?', '+box.ctx:'')+(S.city&&S.city.name&&!norm(q).includes(norm(S.city.name))?', '+S.city.name:'');
+        let l=await gGeocode(txt,c);l=l.filter(x=>x.d<=50);if(my!==seq)return;
+        if(!l.length){sug.innerHTML='<div class="sugnote">O Google não achou esse endereço perto de você.</div>';return;}
+        box.list=l;sug.innerHTML=l.map((r,i)=>'<button type="button" class="sg" data-i="'+i+'"><b>'+esc(r.l1)+'</b><span>'+esc(r.l2)+' · Google</span></button>').join('');}
+      catch(err){if(my!==seq)return;sug.innerHTML='<div class="sugnote">'+(err.message==='limit'?'Acabaram as buscas do Google de hoje. Amanhã o limite volta.':'Não consegui buscar no Google. Confira a chave no menu ☰ → Chave do Google.')+'</div>';}
+      return;}
+    choose(box.list[+b.dataset.i]);});
   box.run=async()=>{const q=inp.value.trim();const my=++seq;if(q.length<4||parseLL(q)){sug.innerHTML='';return;}
     sug.innerHTML='<div class="sugnote">Procurando…</div>';const r=await searchAddr(q,box.ctx,opt.center);if(my===seq)show(r);};
   inp.addEventListener('input',()=>{box.chosen=null;if(!box.street||!inp.value.startsWith(box.street.st)){box.ctx=null;box.street=null;pick.innerHTML='';}clearTimeout(tmr);tmr=setTimeout(box.run,600);});
@@ -1396,7 +1421,7 @@ function setHomeSheet(){const h=S.home;
     S.home={lat:r.lat,lng:r.lng,name:nm,addr:r.l1||'',sub:r.l2||''};save();close();render(true);toast('Casa salva');});}
 async function osrmLike(url){return osrmFetch(url,8000);}
 function moreSheet(){sheet('<h2>Mais opções</h2><div class="list">'+
-  '<button class="btn" data-a="voz">🔊 Aviso de voz a 100 m: <b>'+(voiceOn?'Ligado':'Desligado')+'</b></button><button class="btn" data-a="voztest">Testar a voz</button>'+'<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
+  '<button class="btn" data-a="gkey">🔑 Chave do Google: <b>'+(gkey()?'configurada':'não configurada')+'</b></button>'+'<button class="btn" data-a="voz">🔊 Aviso de voz a 100 m: <b>'+(voiceOn?'Ligado':'Desligado')+'</b></button><button class="btn" data-a="voztest">Testar a voz</button>'+'<button class="btn" data-a="enrich">Completar endereços (bairro e CEP)</button><button class="btn" data-a="copybk">Copiar backup (texto)</button><button class="btn" data-a="dlbk">Baixar backup (.json)</button><button class="btn" data-a="pastebk">Colar backup</button><button class="btn" data-a="copyrt">Copiar só as rotas, sem a casa (texto)</button><button class="btn" data-a="dlrt">Baixar só as rotas, sem a casa (.json)</button>'+
   '<button class="btn" data-a="reset">Desmarcar todas as feitas</button><button class="btn" data-a="clear" style="color:var(--bad)">Apagar as paradas desta rota</button><button class="btn" data-a="close">Fechar</button></div>'+
   '<p style="margin-top:14px">Os dados ficam só neste navegador. Faça backup antes de trocar de aparelho ou de endereço.</p>');}
 
@@ -1405,6 +1430,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   if(a==='import'){$('#file').click();}
   else if(a==='done'){const p=byId(id);if(p){p.done=!p.done;save();render();autoReopt();if(p.done){const nx=nextStop();toast(nx?'Próxima: '+nx.name:'Rota concluída');}}}
   else if(a==='menu'){stopMenu(id);}
+  else if(a==='gkey'){const k=gkey();sheet('<h2>Chave do Google</h2><p>Com uma chave do Google Maps, a tela de endereço ganha a opção <b>🔎 Procurar no Google</b>, e os endereços dos Correios passam a ser localizados pelo Google. A chave fica guardada só neste aparelho (não vai para backups nem para o GitHub).</p><input type="text" id="gkTxt" placeholder="Cole aqui a chave (AIza…)" autocomplete="off" spellcheck="false" value="'+esc(k)+'"><p class="muted" style="margin-top:8px">Buscas no Google hoje: '+gUsed()+' de '+GMAX+'.</p><div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn pri" data-a="gksave">Salvar</button><button class="btn" data-a="gktest">Testar</button>'+(k?'<button class="btn" data-a="gkdel" style="color:var(--bad)">Remover chave</button>':'')+'<button class="btn" data-a="close">Fechar</button></div><div id="gkMsg" class="sugnote" style="margin-top:8px"></div>');}
+  else if(a==='gksave'){const v=($('#gkTxt').value||'').trim();if(v&&!/^AIza[\w-]{20,}$/.test(v)){$('#gkMsg').textContent='Isso não parece uma chave do Google (começa com AIza…).';return;}try{v?localStorage.setItem('rotas.gkey',v):localStorage.removeItem('rotas.gkey');}catch(e){}close();toast(v?'Chave do Google salva':'Chave removida');}
+  else if(a==='gkdel'){try{localStorage.removeItem('rotas.gkey');}catch(e){}close();toast('Chave do Google removida');}
+  else if(a==='gktest'){const v=($('#gkTxt').value||'').trim();if(!v){$('#gkMsg').textContent='Cole a chave primeiro.';return;}const old=gkey();try{localStorage.setItem('rotas.gkey',v);}catch(e){}$('#gkMsg').textContent='Testando…';
+    try{const l=await gGeocode('Praça da Sé, São Paulo',{lat:-23.55,lng:-46.63});$('#gkMsg').textContent=l.length?'✓ Funcionou! A chave está certa e foi salva.':'A chave respondeu, mas sem resultado.';}
+    catch(err){try{old?localStorage.setItem('rotas.gkey',old):localStorage.removeItem('rotas.gkey');}catch(e){}$('#gkMsg').textContent=err.message==='limit'?'Limite de buscas de hoje atingido.':'Não funcionou ('+err.message+'). Confira se copiou a chave inteira.';}}
   else if(a==='rmstart'){if(map)map.closePopup();pickMode=null;$('#mapnote').textContent='';if(map)map.getContainer().style.cursor='';S.start={type:'gps'};invalidate();save();render();toast('Ponto de partida removido. Início: Minha localização (GPS)',4000);}
   else if(a==='voz'){voiceOn=!voiceOn;try{localStorage.setItem('rotas.voz',voiceOn?'1':'0');}catch(e){}moreSheet();toast(voiceOn?'Aviso de voz ligado':'Aviso de voz desligado');}
   else if(a==='voztest'){const n=nextStop();if(!say('Destino a 100 metros. '+(n?spokenAddr(n):'Teste de voz do Rotas.')))toast('Este navegador não tem voz sintetizada.');}
