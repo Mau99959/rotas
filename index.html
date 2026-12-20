@@ -1459,18 +1459,27 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='editaddr'){const p=byId(id);const ad=p.addr||{line:p.name,sub:''};
     sheet('<h2>Endereço completo</h2><p>Digite e escolha na lista (as sugestões começam perto deste pin), ou escreva à mão. O nome curto do mapa continua o mesmo.</p><form id="fEa"><input type="text" id="eaL" value="'+esc(ad.line)+'" placeholder="Ex.: Praça Barão de Japurá, 280" autocomplete="off"><div class="sug" id="eaSug"></div><div class="pickd" id="eaPick"></div><input type="text" id="eaS" style="margin-top:8px" value="'+esc(ad.sub)+'" placeholder="Bairro · Cidade · CEP" autocomplete="off">'+
       '<label class="chk" id="eaMvW" style="display:none;margin-top:10px"><input type="checkbox" id="eaMv"><span>Mover o pin para esse endereço</span></label>'+
-      '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="readdr" data-id="'+id+'">Buscar de novo</button>'+(gkey()?'<button class="btn" type="button" data-a="gaddr" data-id="'+id+'">📍 Pelo Google</button>':'')+'<button class="btn" type="button" data-a="close">Cancelar</button></div>'+(gkey()?'<p class="muted" style="margin-top:6px;font-size:13px">📍 Pelo Google: preenche o endereço deste pin usando o Google (gasta 1 das '+GMAX+' buscas do dia; usadas hoje: '+gUsed()+'). Confira e toque em Salvar.</p>':'')+'</form>');
+      '<div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="readdr" data-id="'+id+'">Buscar de novo</button>'+(gkey()?'<button class="btn" type="button" id="eaGpos">🎯 Mover pin pelo Google</button><button class="btn" type="button" data-a="gaddr" data-id="'+id+'">📍 Endereço deste ponto</button>':'')+'<button class="btn" type="button" data-a="close">Cancelar</button></div>'+(gkey()?'<p class="muted" style="margin-top:6px;font-size:13px"><b>🎯 Mover pin pelo Google</b>: o pin está no lugar errado? Escreva o endereço certo no campo de cima e toque aqui: o Google acha o local e o pin vai para lá.<br><b>📍 Endereço deste ponto</b>: o pin está no lugar certo e só falta o endereço? O Google diz qual endereço fica onde o pin está.<br>Cada toque gasta 1 das '+GMAX+' buscas do dia (usadas hoje: '+gUsed()+'). Depois confira e toque em Salvar.</p>':'')+'</form>');
     let picked=null;
     wireAddr($('#eaL'),$('#eaSug'),$('#eaPick'),{center:{lat:p.lat,lng:p.lng},number:stopNum(p)||numOf(ad.line),onPick:r=>{picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';
       const d=r.lat!=null?hav(p,r):0;$('#eaMvW').style.display=(d>0.03&&r.exact&&!r.keepPin)?'flex':'none';$('#eaMv').checked=false;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';}});
+    const gp=$('#eaGpos');if(gp)gp.onclick=async()=>{const q=$('#eaL').value.trim();if(q.length<4){toast('Escreva o endereço certo no campo de cima');return;}
+      gp.disabled=true;const old=gp.textContent;gp.textContent='Procurando…';
+      try{const txt=q+(S.city&&S.city.name&&!norm(q).includes(norm(S.city.name))?', '+S.city.name:'');const l=(await gGeocode(txt,{lat:p.lat,lng:p.lng})).filter(x=>x.d<=50);
+        if(!l.length){$('#eaPick').innerHTML='O Google não achou esse endereço perto daqui. Confira o nome da rua e o número.';}
+        else{const r=l[0];picked=r;$('#eaL').value=r.l1;$('#eaS').value=r.l2||'';const d=hav(p,r);
+          $('#eaMvW').style.display='flex';$('#eaMv').checked=true;$('#eaMvW').querySelector('span').textContent='Mover o pin para esse endereço ('+km(d)+' daqui)';
+          $('#eaPick').innerHTML='<b>Google:</b> '+esc(r.l1)+' — '+esc(r.l2||'')+'<br>O pin vai ser movido <b>'+km(d)+'</b>'+(r.exact?'':' (o Google não achou o número exato; posição aproximada)')+'. Toque em <b>Salvar</b>.';}}
+      catch(err){toast(err.message==='limit'?'Acabaram as buscas do Google de hoje':'Não consegui buscar no Google. Confira a chave no menu ☰',4000);}
+      finally{gp.disabled=false;gp.textContent=old;}};
     $('#fEa').addEventListener('submit',ev=>{ev.preventDefault();const line=$('#eaL').value.trim();
       p.addr={line:line||p.name,sub:$('#eaS').value.trim(),ok:true,auto:false};
-      if(picked&&$('#eaMv').checked){p.lat=picked.lat;p.lng=picked.lng;invalidate();}
-      save();close();render();toast('Endereço salvo');});}
+      const moved=!!(picked&&$('#eaMv').checked);if(moved){p.lat=picked.lat;p.lng=picked.lng;invalidate();}
+      save();close();render();toast(moved?'Pin movido e endereço salvo':'Endereço salvo');if(moved)autoReopt();});}
   else if(a==='gaddr'){const p=byId(id);if(!p)return;b.disabled=true;const old=b.textContent;b.textContent='Buscando…';
-    try{const g=await gReverse(p.lat,p.lng);if(!g){toast('O Google não achou endereço nesse ponto');}
+    const prevSt=($('#eaL').value||addrLine(p)||p.name||'').replace(/,?\s*\d+[A-Za-z]?\s*$/,'');try{const g=await gReverse(p.lat,p.lng);if(!g){toast('O Google não achou endereço nesse ponto');}
       else{const n=stopNum(p)||g.num;$('#eaL').value=g.st+(n?', '+n:'');$('#eaS').value=[g.bairro,g.city,g.cep].filter(Boolean).join(' · ');$('#eaSug').innerHTML='';
-        $('#eaPick').innerHTML='<b>Google:</b> '+esc($('#eaL').value)+' — '+esc($('#eaS').value)+(stopNum(p)&&g.num&&g.num!==stopNum(p)?'<br><span class="muted">O número do pin ('+esc(stopNum(p))+') foi mantido; o Google indicou '+esc(g.num)+' nesse ponto.</span>':'')+'<br>Confira e toque em <b>Salvar</b>.';}}
+        $('#eaPick').innerHTML='<b>Google:</b> '+esc($('#eaL').value)+' — '+esc($('#eaS').value)+(stopNum(p)&&g.num&&g.num!==stopNum(p)?'<br><span class="muted">O número do pin ('+esc(stopNum(p))+') foi mantido; o Google indicou '+esc(g.num)+' nesse ponto.</span>':'')+(prevSt&&matchScore(nameToks(prevSt),g.st)<0.6?'<br><b style="color:var(--bad)">Atenção:</b> nesse ponto o Google achou <b>'+esc(g.st)+'</b>, não <b>'+esc(prevSt)+'</b>. Se o pin está no lugar errado, escreva o endereço certo no campo de cima e toque em <b>🎯 Mover pin pelo Google</b>.':'')+'<br>Confira e toque em <b>Salvar</b>.';}}
     catch(err){toast(err.message==='limit'?'Acabaram as buscas do Google de hoje':'Não consegui buscar no Google. Confira a chave no menu ☰',4000);}
     finally{b.disabled=false;b.textContent=old;}}
   else if(a==='readdr'){const p=byId(id);toast('Buscando endereço…');try{if(await enrichStop(p)){save();close();render();toast('Endereço atualizado');}else toast('Não achei dados pra esse ponto');}catch(e){toast('Sem conexão com o serviço de endereços');}}
