@@ -1171,10 +1171,11 @@ let enrichBusy=false;
 async function enrichAll(force){if(enrichBusy)return;const todo=S.stops.filter(p=>force?(!p.addr||p.addr.auto):(!p.addr||(p.addr.auto&&!p.addr.ok&&!p.addr.retried)));todo.forEach(p=>{if(p.addr&&!p.addr.ok)p.addr.retried=true;});if(!todo.length){if(force)toast('Todos os endereços já estão completos');return;}
   enrichBusy=true;let done=0,fail=0;
   try{for(const p of todo){try{if(await enrichStop(p))done++;else fail++;}catch(e){fail++;if(!done&&fail>=3)break;}
+      if(p.addr&&!p.addr.ok)p.addr.retried=true;
       if((done+fail)%5===0){save();render();toast('Completando endereços… '+(done+fail)+' de '+todo.length,3000);}
       await new Promise(r=>setTimeout(r,250));}}
   finally{enrichBusy=false;save();render();}
-  if(done)toast(done+' endereço(s) completado(s)'+(fail?' · '+fail+' sem dados':''),4000);
+  if(done)toast((done===1?'1 endereço da lista foi completado (bairro/CEP)':done+' endereços da lista foram completados (bairro/CEP)')+(fail?' · '+fail+' sem dados':''),4000);
   else if(force)toast('Não consegui buscar os endereços agora (sem internet ou serviço fora do ar)',4500);}
 const addrLine=p=>p.addr&&p.addr.line?p.addr.line:p.name;
 const addrSub=p=>p.addr&&p.addr.sub?p.addr.sub:'';
