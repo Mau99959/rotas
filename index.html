@@ -936,6 +936,7 @@ function addPts(pts){let n=0,dup=0;const seen=new Set(S.stops.map(p=>p.lat.toFix
 function optLabel(t){const e=document.querySelector('#bOpt .ot1');if(e)e.textContent=t;}
 let reoptT=null;
 function autoReopt(){if(!S.optAt)return;clearTimeout(reoptT);reoptT=setTimeout(async()=>{if(!S.stops.some(p=>!p.done))return;const b=$('#bOpt');if(b&&b.disabled){autoReopt();return;}await optimize();if(S.total!=null)toast('Rota recalculada',2500);},700);}
+function retrace(){const pts=routePath();if(pts.length<2)return;let t=0;for(let i=1;i<pts.length;i++)t+=hav(pts[i-1],pts[i]);S.total=t;S.metric='line';}
 function invalidate(){S.total=null;S.geom=null;S.metric=null;S.legs=null;}
 
 async function kmzToKml(file){const buf=new Uint8Array(await file.arrayBuffer());const dv=new DataView(buf.buffer);
@@ -1296,7 +1297,7 @@ function stopMenu(id){const p=byId(id);if(!p)return;
   '<button class="btn" data-a="setstart" data-id="'+id+'">Começar a rota aqui</button><button class="btn" data-a="setend" data-id="'+id+'">Terminar a rota aqui</button>'+
   '<div class="swrow"><span>Cor do pin:</span>'+swatches(p,true)+'</div>'+
   '<div class="rtrow">'+['1','2','3','4'].map(r=>'<button class="btn'+(ACT===r?' pri':'')+'" data-a="route" data-r="'+r+'">Rota '+r+'</button>').join('')+'</div>'+
-  ['1','2','3','4'].filter(r=>r!==ACT).map(r=>'<button class="btn" data-a="mvroute" data-id="'+id+'" data-r="'+r+'">Mover esta parada para a Rota '+r+'</button>').join('')+'<button class="btn" data-a="first" data-id="'+id+'">Fazer esta a seguir</button><button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
+  ['1','2','3','4'].filter(r=>r!==ACT).map(r=>'<button class="btn" data-a="mvroute" data-id="'+id+'" data-r="'+r+'">Mover esta parada para a Rota '+r+'</button>').join('')+'<button class="btn" data-a="move" data-id="'+id+'">Corrigir posição no mapa</button><button class="btn" data-a="editaddr" data-id="'+id+'">Editar endereço completo</button><button class="btn" data-a="rename" data-id="'+id+'">Renomear (nome curto)</button>'+
   '<button class="btn" data-a="delask" data-id="'+id+'" style="color:var(--bad)">Remover parada</button><button class="btn" data-a="close">Fechar</button></div>');}
 /* ---------- busca de endereço com sugestões ---------- */
 function sugLabel(f){const p=f.properties||{};const num=p.housenumber;
@@ -1559,7 +1560,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='close'){close();}
   else if(a==='setstart'){S.start={type:'stop',id};if(S.end.type==='stop'&&S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Início definido. Toque em Otimizar.');}
   else if(a==='setend'){S.end={type:'stop',id};if(S.start.type==='stop'&&S.start.id===id)S.start={type:'none'};invalidate();save();close();render();toast('Fim definido. Toque em Otimizar.');}
-  else if(a==='first'){const o=orderedStops().map(p=>p.id).filter(x=>x!==id);const k=o.findIndex(x=>!byId(x).done);o.splice(k<0?o.length:k,0,id);S.order=o;invalidate();save();close();render();}
+  else if(a==='first'){const o=orderedStops().map(p=>p.id).filter(x=>x!==id);const k=o.findIndex(x=>!byId(x).done);o.splice(k<0?o.length:k,0,id);S.order=o;invalidate();retrace();save();close();render();ensureGeom();const p=byId(id);toast((addrLine(p)||p.name)+' passou a ser a próxima parada',3500);}
   else if(a==='rename'){const p=byId(id);sheet('<h2>Renomear</h2><form id="fRn"><input type="text" id="rn" value="'+esc(p.name)+'"><div class="row"><button class="btn pri" type="submit">Salvar</button><button class="btn" type="button" data-a="close">Cancelar</button></div></form>');
     $('#fRn').addEventListener('submit',ev=>{ev.preventDefault();p.name=$('#rn').value.trim()||p.name;save();close();render();});}
   else if(a==='del'){S.stops=S.stops.filter(p=>p.id!==id);S.order=S.order.filter(x=>x!==id);if(S.start.id===id)S.start={type:'none'};if(S.end.id===id)S.end={type:'free'};invalidate();save();close();render();toast('Parada removida');autoReopt();}
